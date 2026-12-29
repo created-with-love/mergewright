@@ -1,0 +1,11 @@
+{
+  "baseBranch": "main",
+  "setup": ["pnpm install --frozen-lockfile"],
+  "checks": [
+    { "name": "lint", "command": "pnpm lint", "timeoutSec": 60 },
+    { "name": "typecheck", "command": "pnpm typecheck", "timeoutSec": 120 },
+    { "name": "test", "command": "pnpm test", "timeoutSec": 300 }
+  ],
+  "protectedPaths": ["drizzle/", "src/core/guard.ts", "src/core/machine.ts"],
+  "publish": "github"
+}

@@ -1,0 +1,457 @@
+/* Violet is reserved for decisions a human has to make. Nothing else may use it. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#e9edec, #18211f);
+  --sheet: light-dark(#fbfcfc, #202b29);
+  --ink: light-dark(#1c2927, #e3ebe8);
+  --quiet: light-dark(#556461, #9caeaa);
+  --line: light-dark(#ccd5d3, #37453f);
+  --human: light-dark(#6b3fa0, #c3a2ee);
+  --human-wash: light-dark(#f0e9f8, #2f2640);
+  --on-human: light-dark(#ffffff, #21172f);
+  --pass: light-dark(#1f6b45, #7fd0a5);
+  --pass-wash: light-dark(#dcefe4, #1d3b2e);
+  --back: light-dark(#8a4b08, #efb76b);
+  --back-wash: light-dark(#f8e8d2, #41301a);
+  --fail: light-dark(#a3262c, #f29a9a);
+  --fail-wash: light-dark(#f8dfdf, #452427);
+  --code: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  font:
+    16px / 1.5 "Avenir Next",
+    "Segoe UI Variable Text",
+    "Noto Sans",
+    sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h2 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+  text-wrap: balance;
+}
+h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+h4 {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+code,
+pre {
+  font-family: var(--code);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.quiet,
+small {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem 1rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0.75rem;
+}
+.brand h1 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.sidebar section + section {
+  margin-top: 1.5rem;
+}
+.sidebar h2 {
+  font-size: 0.875rem;
+  color: var(--quiet);
+  padding: 0 0.75rem 0.25rem;
+}
+.sidebar footer {
+  margin-top: auto;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+.task-link {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+.task-link:hover {
+  background: color-mix(in srgb, var(--sheet) 55%, transparent);
+}
+.task-link[aria-current] {
+  background: var(--sheet);
+}
+.task-title {
+  display: block;
+  line-height: 1.35;
+}
+.task-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+
+main {
+  background: var(--sheet);
+  padding: 2rem clamp(1rem, 4vw, 3.5rem) 4rem;
+  min-width: 0;
+}
+.task,
+.new-task {
+  max-width: 60rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+.task-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.status {
+  font-weight: 600;
+}
+.status.human {
+  color: var(--human);
+}
+.status.pass {
+  color: var(--pass);
+}
+.status.back {
+  color: var(--back);
+}
+.status.idle {
+  color: var(--quiet);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+}
+.facts dt {
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+.facts dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+button,
+.button {
+  font: inherit;
+  font-size: 0.9375rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--ink);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--human);
+  border-color: var(--human);
+  color: var(--on-human);
+  font-weight: 600;
+}
+input,
+select,
+textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: inherit;
+  resize: vertical;
+}
+.new-task {
+  max-width: 38rem;
+  gap: 1.25rem;
+}
+.new-task label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.new-task label > * {
+  font-weight: 400;
+}
+.new-task button {
+  justify-self: start;
+}
+.notice {
+  background: var(--fail-wash);
+  color: var(--fail);
+  padding: 0.625rem 0.875rem;
+  border-radius: 6px;
+}
+
+.decision {
+  background: var(--human-wash);
+  border-left: 5px solid var(--human);
+  padding: 1.25rem 1.5rem 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.decision h3 {
+  color: var(--human);
+  margin: 0;
+}
+.reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  gap: 0.625rem;
+}
+.plan {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 44rem;
+}
+.plan ol,
+.plan ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.done {
+  background: var(--pass-wash);
+  border-left: 5px solid var(--pass);
+  padding: 1rem 1.5rem;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+.ledger {
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  width: 100%;
+  min-width: 34rem;
+  table-layout: fixed;
+}
+.ledger th {
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--quiet);
+  padding: 0 0.75rem;
+}
+.ledger th:first-child {
+  width: 5.5rem;
+  padding-left: 0;
+}
+.ledger tbody th {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ledger td {
+  padding: 0 4px 0 0;
+  height: 1px;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 3.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  background: var(--ground);
+}
+.cell small {
+  color: inherit;
+  opacity: 0.8;
+  font-size: 0.8125rem;
+}
+.cell[aria-expanded="true"] {
+  box-shadow: inset 0 -3px currentColor;
+}
+.cell.pass {
+  background: var(--pass-wash);
+  color: var(--pass);
+}
+.cell.back {
+  background: var(--back-wash);
+  color: var(--back);
+  font-weight: 600;
+}
+.cell.fail {
+  background: var(--fail-wash);
+  color: var(--fail);
+}
+.cell.busy span {
+  animation: working 1.6s ease-in-out infinite;
+}
+@keyframes working {
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell.busy span {
+    animation: none;
+  }
+}
+.run-details {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.findings li {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 44rem);
+}
+.severity {
+  color: var(--quiet);
+}
+.severity.blocker {
+  color: var(--fail);
+}
+.severity.major,
+.severity.flag {
+  color: var(--back);
+}
+
+.output,
+.diff,
+.log {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 1rem;
+  background: var(--ground);
+  max-height: 26rem;
+  overflow: auto;
+}
+.output {
+  white-space: pre-wrap;
+}
+summary {
+  cursor: pointer;
+}
+.block > summary {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.prose {
+  white-space: pre-wrap;
+  max-width: 44rem;
+}
+.file + .file {
+  margin-top: 0.75rem;
+}
+.diff {
+  padding: 0.5rem 0;
+  overflow-wrap: normal;
+}
+.diff span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 1rem;
+}
+.diff .add {
+  background: var(--pass-wash);
+}
+.diff .del {
+  background: var(--fail-wash);
+}
+.diff .hunk {
+  color: var(--quiet);
+}
+.log {
+  list-style: none;
+  font-size: 0.875rem;
+  max-height: 18rem;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.log time {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.log .status {
+  font-weight: 600;
+}
+
+@media (max-width: 50rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+  }
+}

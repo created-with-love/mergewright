@@ -1,5 +1,18 @@
 {
-  "files": { "includes": ["**", "!dist", "!web/dist", "!drizzle", "!pnpm-lock.yaml"] },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+  "files": {
+    "includes": ["**", "!dist", "!web/dist", "!drizzle", "!pnpm-lock.yaml"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noDescendingSpecificity": "off"
+      }
+    }
+  }
 }

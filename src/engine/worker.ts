@@ -19,7 +19,7 @@ export class Worker {
     private readonly pipeline: Pipeline,
     options: WorkerOptions = {},
   ) {
-    this.leaseMs = options.leaseMs ?? 60_000;
+    this.leaseMs = options.leaseMs ?? 20_000;
     this.pollMs = options.pollMs ?? 500;
     this.concurrency = options.concurrency ?? 2;
   }

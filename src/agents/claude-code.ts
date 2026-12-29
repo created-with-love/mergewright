@@ -100,7 +100,8 @@ export class ClaudeCodeAgent implements Agent {
       );
     }
     if (result.is_error || result.subtype !== "success") {
-      throw new AgentError(`Agent failed (${result.subtype}): ${result.result}`, usage);
+      const kind = result.subtype === "success" ? "" : ` (${result.subtype})`;
+      throw new AgentError(`Agent failed${kind}: ${result.result}`, usage);
     }
     if (!request.schema) return { text: result.result, data: undefined as T, usage };
     const data = request.schema.safeParse(result.structured_output);
