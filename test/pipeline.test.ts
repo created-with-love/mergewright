@@ -1,6 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AgentError } from "../src/agents/agent.js";
 import type { CheckOutput, ReviewOutput } from "../src/core/types.js";
 import { Actions } from "../src/engine/actions.js";
@@ -11,10 +11,12 @@ import { type Task, tasks } from "../src/store/schema.js";
 import { Store } from "../src/store/store.js";
 import { Workspace } from "../src/workspace/git.js";
 import {
+  addRemote,
   approved,
   createRepo,
   edit,
   FakeAgent,
+  fakeGh,
   git,
   major,
   plan,
@@ -35,6 +37,10 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await conn.db.delete(tasks);
+});
+const path = process.env.PATH;
+afterEach(() => {
+  process.env.PATH = path;
 });
 afterAll(() => conn.close());
 
@@ -88,6 +94,43 @@ describe("pipeline", () => {
     expect(git(repo, "show", "main:value.txt")).toBe("good");
     expect((await output<{ report: string }>(id, "publish")).report).toContain("3 attempts");
     expect((await store.usage(id)).costUsd).toBeCloseTo(0.6);
+  });
+
+  it("publishes the reviewed commit in a pull request that names the guard flags", async () => {
+    const gh = fakeGh();
+    const repo = createRepo({ publish: "github" });
+    const remote = addRemote(repo);
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [edit({ "value.txt": "good 1\n", ".github/ci.yml": "on: push\n" })],
+      reviewer: [() => approved],
+    });
+    const { id, settle } = await setup(agent, repo);
+    await settle();
+    await actions.approve(id);
+    const done = await settle();
+    expect(done).toMatchObject({ status: "done", prUrl: "https://github.com/o/r/pull/7" });
+    const pushed = git(remote, "rev-parse", `refs/heads/${done.branch}`);
+    expect(pushed).toBe(done.headSha);
+    expect(git(remote, "show", `${pushed}:value.txt`)).toBe("good 1");
+    expect(readFileSync(join(gh, "calls"), "utf8")).toContain("--title Change value");
+    const body = readFileSync(join(gh, "body"), "utf8");
+    expect(body).toContain("`.github/ci.yml` Protected file changed (protected-path)");
+  });
+
+  it("asks a human instead of reviewing a diff that is too large", async () => {
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [edit({ "big.txt": "a long line of text\n".repeat(10_000) })],
+    });
+    const { id, settle } = await setup(agent);
+    await settle();
+    await actions.approve(id);
+    const task = await settle();
+    expect(task).toMatchObject({ status: "needs_human", resumeStatus: "reviewing" });
+    expect(task.reason).toMatch(/too large/);
+    // Advice is for the author, so it must not go straight back to the review.
+    expect((await actions.retry(id, "Split it")).status).toBe("implementing");
   });
 
   it("stops before spending anything when the base branch is red", async () => {
@@ -295,6 +338,10 @@ describe("pipeline", () => {
     await actions.requestChanges(id, "Smaller, please");
     expect((await settle()).status).toBe("awaiting_approval");
     expect(agent.prompts[1]?.prompt).toContain("Smaller, please");
+    const events = await store.listEvents(id);
+    expect(events.filter((e) => e.type === "feedback").map((e) => e.message)).toEqual([
+      "Smaller, please",
+    ]);
     await expect(actions.retry(id)).rejects.toThrow(/Only a task that needs a human/);
   });
 });
