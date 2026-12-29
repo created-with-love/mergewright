@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import type { TaskDetails } from "../../src/client.js";
 import type { Run, Task, TaskEvent } from "../../src/store/schema.js";
 import type { TaskUsage } from "../../src/store/store.js";
 
 export type { Run, Task, TaskEvent, TaskUsage };
 export type ListedTask = Task & { usage: TaskUsage };
-export type Details = { task: Task; runs: Run[]; usage: TaskUsage };
+export type Details = TaskDetails;
 export type Meta = { repos: string[]; agent: string; demo: boolean };
 
 export async function api<T>(path: string, body?: object): Promise<T> {

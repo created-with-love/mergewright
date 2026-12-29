@@ -34,7 +34,8 @@ pnpm install
 pnpm demo
 ```
 
-Open http://127.0.0.1:4141 and approve the plan, or send it back with feedback first.
+Open http://127.0.0.1:4141 and approve the plan, or send it back with feedback first. The panel then shows
+what each gate caught, with the evidence.
 
 ## Use it on your repository
 
@@ -101,7 +102,8 @@ before you point Mergewright at a repository with tasks from people you don't tr
 
 Version 0.1, an early project. The pipeline, recovery and publishing are covered by tests that use
 real git repositories and real PostgreSQL. In those tests the Claude Code and GitHub command line
-tools are replaced by stand-ins.
+tools are replaced by stand-ins. Of the panel, only a few pure
+functions are tested: there are no browser tests yet.
 
 The first run with a real model (Claude Haiku 5.5, on the demo repository) took two attempts, 91
 seconds and $0.02. Attempt 1 passed every check. The reviewer sent it back because 4.35% off 3000

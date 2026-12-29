@@ -296,7 +296,7 @@ export class Pipeline {
     }
     const path = await this.cleanCheckout(task);
     const failed = await runSetup(path, required(task.config, "config").setup, signal);
-    if (failed) throw new Error(`Setup failed: ${failed.command}`);
+    if (failed) throw new Error(`Setup failed: ${failed.command}\n${failed.output.slice(-800)}`);
     return path;
   }
 
