@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import type { GateRun } from "../core/catches.js";
 import { canTransition, WORKER_STATUSES } from "../core/machine.js";
 import type { RunKind, TaskStatus } from "../core/types.js";
 import type { Db } from "./db.js";
@@ -7,7 +8,7 @@ import { events, type Run, runs, type Task, type TaskEvent, tasks } from "./sche
 type TaskPatch = Partial<Omit<Task, "id" | "status" | "leaseOwner" | "leaseUntil" | "createdAt">>;
 export type RunResult = Partial<
   Pick<Run, "costUsd" | "inputTokens" | "outputTokens" | "durationMs" | "output" | "error">
-> & { status: "succeeded" | "failed" };
+> & { status: "succeeded" | "failed" | "interrupted" };
 export type TaskUsage = { costUsd: number; activeMs: number };
 
 export class Store {
@@ -68,6 +69,11 @@ export class Store {
     return rows.length === 1;
   }
 
+  /** Saved before the directory exists, so that a cancelled or crashed preparation is cleaned up. */
+  async setWorktree(id: string, worktree: string): Promise<void> {
+    await this.db.update(tasks).set({ worktree }).where(eq(tasks.id, id));
+  }
+
   async release(id: string, owner: string, patch: TaskPatch = {}): Promise<void> {
     await this.db
       .update(tasks)
@@ -77,14 +83,16 @@ export class Store {
 
   /**
    * Compare-and-set on the status, and on the lease when a worker calls it. Returns undefined
-   * when somebody else moved the task first, in which case nothing is written.
+   * when somebody else moved the task first, in which case nothing is written. `said` is what a
+   * human wrote along with a decision. It goes into the history, because the task only keeps it
+   * until it was answered.
    */
   async transition(
     id: string,
     from: TaskStatus,
     to: TaskStatus,
     patch: TaskPatch = {},
-    owner?: string,
+    { owner, said }: { owner?: string; said?: string } = {},
   ): Promise<Task | undefined> {
     if (!canTransition(from, to)) throw new Error(`Illegal transition ${from} -> ${to}`);
     return this.db.transaction(async (tx) => {
@@ -105,6 +113,7 @@ export class Store {
         )
         .returning();
       if (task) {
+        if (said) await tx.insert(events).values({ taskId: id, type: "feedback", message: said });
         const reason = patch.reason ? `: ${patch.reason}` : "";
         await tx.insert(events).values({ taskId: id, type: "status", message: `${to}${reason}` });
       }
@@ -137,6 +146,21 @@ export class Store {
 
   listRuns(taskId: string): Promise<Run[]> {
     return this.db.select().from(runs).where(eq(runs.taskId, taskId)).orderBy(asc(runs.createdAt));
+  }
+
+  /** Finished runs of all tasks that the gate record is computed from. */
+  listGateRuns(): Promise<GateRun[]> {
+    const { id, taskId, kind, attempt, status, output } = runs;
+    return this.db
+      .select({ id, taskId, kind, attempt, status, output })
+      .from(runs)
+      .where(
+        and(
+          inArray(runs.kind, ["plan", "check", "review"]),
+          inArray(runs.status, ["succeeded", "failed"]),
+        ),
+      )
+      .orderBy(asc(runs.createdAt));
   }
 
   async usage(taskId: string): Promise<TaskUsage> {

@@ -14,7 +14,7 @@ flowchart TB
 
 | Directory                                 | Responsibility                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------- |
-| `src/core`                                | Rules without I/O: state machine, limits, diff guard, prompts, report            |
+| `src/core`                                | Rules without I/O: state machine, limits, diff guard, catches, prompts, report   |
 | `src/engine`                              | `Pipeline` runs one step, `Worker` leases tasks, `Actions` holds human decisions |
 | `src/store`                               | Tables, migrations and every query                                               |
 | `src/workspace`                           | Child processes, git and checks                                                  |
@@ -42,10 +42,17 @@ if the task still has the same status and owner, so one mechanism covers three c
   same step again.
 - **Shut down.** The worker stops its steps and releases the leases at once.
 
+A run that was stopped by any of these is stored as `interrupted`, not as `failed`.
+
 Running a step again is safe because every step starts from a checkpoint. A successful
 implementation is committed and its hash stored as `headSha`. Before each step the worktree is reset
 to that commit, which discards half-written edits. The reviewer, the checks and the push all use
 `headSha`, so what is published is exactly what was reviewed.
+
+Ignored files, such as `node_modules`, survive that reset, because agents read them. They don't
+reach the checks: every check run gets a new worktree of the checkpoint and runs `setup` in it.
+Cleaning the old one would not be enough. Ignored files, nested repositories and flags in the git
+index can all hide something that no diff shows.
 
 Known limits:
 
@@ -53,10 +60,13 @@ Known limits:
   cancellation.
 - If the server is killed with SIGKILL, an agent process can outlive it for a moment. Its uncommitted
   edits are normally discarded by the next reset.
+- A command that starts a process in its own session, as some build daemons do, can't take that
+  process down with it. The command still ends on time, and its late output is dropped.
 
 ## The two gates
 
-**Checks** all run, even after a failure, so that one attempt can fix everything. Their output goes
+**Checks** run in a clean tree: the checkpoint commit, then `setup`, then the checks. A failed setup
+counts as a failed check. The checks all run, even after a failure, so that one attempt can fix everything. Their output goes
 back to the implementer. A base branch that is already failing stops the task before any agent
 runs.
 
@@ -65,6 +75,12 @@ not the reviewer, turns them into a verdict: blockers and majors go back, the re
 the human. A finding about a file outside the diff is marked, but it still counts, because dropping a
 real blocker is worse than one unnecessary attempt. A diff over 200,000 characters goes to a human
 instead of being cut.
+
+A **catch** is a failed check or a blocking finding: something a gate stopped. The panel lists them on
+the task and adds them up in the gate record, together with a few first times. Both are computed from
+the stored runs in `src/core/catches.ts`, using the last finished run of each gate in an attempt.
+Baseline checks don't count. A finding can be wrong, so the panel says "caught" and never claims that
+a bug was prevented.
 
 The **diff guard** reports deleted or disabled tests, lost assertions, suppressed errors, and changes
 to tooling, manifests, protected paths and secret files. It works on patterns, so it can miss things

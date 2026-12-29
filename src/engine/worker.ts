@@ -94,13 +94,9 @@ export class Worker {
     } finally {
       clearInterval(heartbeat);
     }
-    const moved = await this.store.transition(
-      task.id,
-      task.status,
-      outcome.to,
-      outcome.patch,
+    const moved = await this.store.transition(task.id, task.status, outcome.to, outcome.patch, {
       owner,
-    );
+    });
     // Cancelled in the last moment: free the lease so that the clean-up can run.
     if (!moved) await this.store.release(task.id, owner);
   }

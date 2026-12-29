@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { gateRecord } from "../core/catches.js";
 import { Actions, NotFoundError } from "../engine/actions.js";
 import type { Task } from "../store/schema.js";
 import type { Store } from "../store/store.js";
@@ -18,12 +19,31 @@ export type AppOptions = {
 const webRoot = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const Params = z.object({ id: z.uuid() });
-const Feedback = z.object({ feedback: z.string().trim().min(1).max(20_000) });
-const NewTask = z.object({
-  repo: z.string(),
-  title: z.string().trim().min(3).max(120),
-  description: z.string().trim().min(1).max(50_000),
+const Feedback = z.object({
+  feedback: z
+    .string("The feedback is missing.")
+    .trim()
+    .min(1, "The feedback is empty.")
+    .max(20_000, "The feedback is longer than 20,000 characters."),
 });
+const NewTask = z.object({
+  repo: z.string("The repository is missing."),
+  title: z
+    .string("The title is missing.")
+    .trim()
+    .min(3, "The title needs at least 3 characters.")
+    .max(120, "The title is longer than 120 characters."),
+  description: z
+    .string("The description is missing.")
+    .trim()
+    .min(1, "The description is empty: say what should change.")
+    .max(50_000, "The description is longer than 50,000 characters."),
+});
+/** A website that shows the panel in a frame could trick a human into clicking "Approve plan". */
+const NO_FRAMES = {
+  "content-security-policy": "frame-ancestors 'none'",
+  "x-frame-options": "DENY",
+};
 
 export function createApp({ store, workspaces, agentName, demo }: AppOptions): FastifyInstance {
   const app = Fastify({ forceCloseConnections: true });
@@ -32,6 +52,7 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
   // This API starts programs on the user's machine, and any website can send requests to
   // localhost. The Host check stops DNS rebinding, the Origin check stops cross-site posts.
   app.addHook("onRequest", async (request, reply) => {
+    reply.headers(NO_FRAMES);
     const { host, origin } = request.headers;
     const hostname = host?.replace(/:\d+$/, "") ?? "";
     const foreign = origin !== undefined && origin !== `http://${host}`;
@@ -41,7 +62,7 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
   });
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
     if (error instanceof z.ZodError) {
-      return reply.code(400).send({ error: z.prettifyError(error) });
+      return reply.code(400).send({ error: error.issues.map((i) => i.message).join(" ") });
     }
     const status = error.statusCode ?? 500;
     if (status >= 500) console.error(error);
@@ -63,6 +84,8 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
     return tasks.map((t) => ({ ...t, usage: usage.get(t.id) ?? { costUsd: 0, activeMs: 0 } }));
   });
 
+  app.get("/api/gate-record", async () => gateRecord(await store.listGateRuns()));
+
   app.post("/api/tasks", async (request, reply) => {
     const input = NewTask.parse(request.body);
     if (!workspaces.has(input.repo)) {
@@ -75,7 +98,7 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
   app.get("/api/tasks/:id", async ({ params }) => {
     const task = await load(params);
     const [runs, usage] = await Promise.all([store.listRuns(task.id), store.usage(task.id)]);
-    return { task, runs, usage };
+    return { task, runs, usage, repoPath: workspaces.get(task.repo)?.repoPath ?? null };
   });
 
   app.get("/api/tasks/:id/diff", async ({ params }) => {
@@ -102,6 +125,7 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
     let last = Number(request.headers["last-event-id"]) || 0;
     reply.hijack();
     reply.raw.writeHead(200, {
+      ...NO_FRAMES,
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
     });

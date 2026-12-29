@@ -1,38 +1,18 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { Workspace } from "../src/workspace/git.js";
-import { createRepo, git, tempDir, write } from "./helpers.js";
+import { addRemote, createRepo, fakeGh, git, tempDir, write } from "./helpers.js";
 
 const path = process.env.PATH;
 afterEach(() => {
   process.env.PATH = path;
 });
 
-/** A `gh` that knows one pull request after `pr create` was called. */
-function fakeGh(): string {
-  const dir = tempDir();
-  writeFileSync(
-    join(dir, "gh"),
-    `#!/bin/sh
-echo "$@" >> "${dir}/calls"
-if [ "$2" = "list" ]; then cat "${dir}/url" 2>/dev/null; exit 0; fi
-cat > "${dir}/body"
-echo "https://github.com/o/r/pull/7" | tee "${dir}/url"
-`,
-  );
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${path}`;
-  return dir;
-}
-
 it("pushes the reviewed commit and opens one pull request, even when repeated", async () => {
   const gh = fakeGh();
-  const remote = tempDir();
-  git(remote, "init", "-q", "--bare", "-b", "main");
   const repo = createRepo({ publish: "github" });
-  git(repo, "remote", "add", "origin", remote);
-  git(repo, "push", "-q", "origin", "main");
+  const remote = addRemote(repo);
 
   const ws = new Workspace(repo, tempDir());
   const { baseSha, config } = await ws.resolveBase();

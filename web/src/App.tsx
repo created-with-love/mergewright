@@ -1,31 +1,9 @@
 import { useEffect, useState } from "react";
-import type { TaskStatus } from "../../src/core/types.js";
 import { type ListedTask, type Meta, usePoll } from "./api.js";
+import { GateRecord } from "./GateRecord.js";
 import { NewTask } from "./NewTask.js";
+import { defaultTask, isFinal, pageTitle, STATUS_TEXT, tone, waitsForHuman } from "./status.js";
 import { TaskView } from "./TaskView.js";
-
-export const STATUS_TEXT: Record<TaskStatus, string> = {
-  preparing: "Preparing the worktree",
-  planning: "Planning",
-  awaiting_approval: "Approve the plan",
-  implementing: "Implementing",
-  checking: "Running checks",
-  reviewing: "In review",
-  publishing: "Publishing",
-  done: "Ready to merge",
-  needs_human: "Needs your help",
-  cancelled: "Cancelled",
-};
-const FINAL: TaskStatus[] = ["done", "cancelled"];
-
-export const waitsForHuman = (status: TaskStatus) =>
-  status === "awaiting_approval" || status === "needs_human";
-
-export function tone(status: TaskStatus): string {
-  if (waitsForHuman(status)) return "human";
-  if (status === "done") return "pass";
-  return status === "cancelled" ? "idle" : "busy";
-}
 
 function useHash(): string {
   const [hash, setHash] = useState(location.hash.slice(1));
@@ -41,15 +19,21 @@ export function App() {
   const { data: meta } = usePoll<Meta>("/meta", 60_000);
   const { data: tasks, error, refresh } = usePoll<ListedTask[]>("/tasks", 1500);
   const hash = useHash();
-  const selected = hash === "new" ? undefined : hash || tasks?.[0]?.id;
+  const selected = hash === "new" ? undefined : hash;
+
+  // The choice goes into the address once. Otherwise a new task would replace the one being read,
+  // and an approval could hit a plan that nobody has seen.
+  useEffect(() => {
+    if (tasks && hash === "") location.replace(`#${defaultTask(tasks) ?? "new"}`);
+  }, [tasks, hash]);
+  useEffect(() => {
+    if (tasks) document.title = pageTitle(tasks);
+  }, [tasks]);
 
   const groups: [string, ListedTask[]][] = [
     ["Waiting for you", (tasks ?? []).filter((t) => waitsForHuman(t.status))],
-    [
-      "In progress",
-      (tasks ?? []).filter((t) => !waitsForHuman(t.status) && !FINAL.includes(t.status)),
-    ],
-    ["Finished", (tasks ?? []).filter((t) => FINAL.includes(t.status))],
+    ["In progress", (tasks ?? []).filter((t) => !waitsForHuman(t.status) && !isFinal(t.status))],
+    ["Finished", (tasks ?? []).filter((t) => isFinal(t.status))],
   ];
 
   return (
@@ -60,6 +44,7 @@ export function App() {
           <a className="button" href="#new">
             New task
           </a>
+          <p>Coding agents write the change. Checks, a review and you decide if it is ready.</p>
         </header>
         <nav aria-label="Tasks">
           {groups.map(
@@ -85,13 +70,16 @@ export function App() {
               ),
           )}
         </nav>
-        {meta && (
-          <footer>
-            {meta.demo
-              ? "Demo: the agent is scripted. Git, tests and the pipeline are real."
-              : `Agent: ${meta.agent}`}
-          </footer>
-        )}
+        <footer>
+          {tasks && <GateRecord version={tasks.map((t) => t.updatedAt).join()} />}
+          {meta && (
+            <p>
+              {meta.demo
+                ? "Demo: the agent is scripted. Git, tests and the pipeline are real."
+                : `Agent: ${meta.agent}`}
+            </p>
+          )}
+        </footer>
       </aside>
       <main>
         {error && (
@@ -102,7 +90,9 @@ export function App() {
         {selected ? (
           <TaskView key={selected} id={selected} onChange={refresh} />
         ) : (
-          tasks && <NewTask repos={meta?.repos ?? []} demo={meta?.demo} onCreated={refresh} />
+          hash === "new" && (
+            <NewTask repos={meta?.repos ?? []} demo={meta?.demo} onCreated={refresh} />
+          )
         )}
       </main>
     </div>

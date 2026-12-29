@@ -24,14 +24,22 @@ It allows only one process. For more, pass `--database-url`.
 ### 5. The plan needs approval, the code needs a merge
 
 A wrong plan is cheapest to fix before code exists. Between the two human decisions the pipeline
-works alone. Neither the MCP server nor any agent can take these decisions, and no code path merges.
+works alone. The MCP server has no tool for these decisions, no agent role gets a way to take them, and
+no code path merges. This is not a security boundary yet: the API has no login, so code that the agent
+wrote and the checks run could call it. See [security.md](security.md).
 
 ### 6. The reviewer can read the repository
 
 It doesn't get the author's plan or summary, because they would argue for the change. It does get
 read access to the code around the diff. Without it, it can't tell whether a caller breaks.
 
-### 7. The panel reads events from the database
+### 7. The gate record counts catches, nothing else
+
+It shows what the gates stopped, because that is what they are for. There are no points, streaks or
+approval times: those would reward approving quickly, weak checks and lenient reviews. No catches is
+shown as a plain fact, not as a perfect score.
+
+### 8. The panel reads events from the database
 
 Server-sent events are fed by polling the events table. It costs a small query every 400 ms per open
 task. In return it survives reconnects and shows work done by other processes.

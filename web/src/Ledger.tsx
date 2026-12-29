@@ -1,7 +1,16 @@
-import { useState } from "react";
+import type { Ref } from "react";
+import type { Catch } from "../../src/core/catches.js";
 import { isBlocking } from "../../src/core/machine.js";
-import type { CheckOutput, ReviewOutput, RunKind } from "../../src/core/types.js";
+import type {
+  AnchoredFinding,
+  CheckOutput,
+  CheckResult,
+  GuardFlag,
+  ReviewOutput,
+  RunKind,
+} from "../../src/core/types.js";
 import type { Run } from "./api.js";
+import { Catches } from "./Catches.js";
 
 type Verdict = { tone: "pass" | "back" | "fail" | "busy" | "idle"; text: string };
 
@@ -34,9 +43,18 @@ const COLUMNS: { kind: RunKind; name: string }[] = [
   { kind: "review", name: "Review" },
 ];
 
+type Props = {
+  runs: Run[];
+  /** Left out where the page already lists them. */
+  catches?: Catch[];
+  openId: string | undefined;
+  onOpen: (runId: string | undefined) => void;
+  onShow: (runId: string) => void;
+  evidence: Ref<HTMLDivElement>;
+};
+
 /** One row per attempt. Reading down shows what each gate caught and when it was satisfied. */
-export function Ledger({ runs }: { runs: Run[] }) {
-  const [openId, setOpenId] = useState<string>();
+export function Ledger({ runs, catches, openId, onOpen, onShow, evidence }: Props) {
   const attempts = [...new Set(runs.filter((r) => r.attempt > 0).map((r) => r.attempt))];
   const open = runs.find((r) => r.id === openId);
 
@@ -49,7 +67,7 @@ export function Ledger({ runs }: { runs: Run[] }) {
           type="button"
           className={`cell ${tone}`}
           aria-expanded={run.id === openId}
-          onClick={() => setOpenId(run.id === openId ? undefined : run.id)}
+          onClick={() => onOpen(run.id === openId ? undefined : run.id)}
         >
           <span>{text}</span>
           <small>{duration(run.durationMs)}</small>
@@ -64,7 +82,8 @@ export function Ledger({ runs }: { runs: Run[] }) {
       {attempts.length === 0 ? (
         <p className="quiet">No code yet. Attempts appear here once the plan is approved.</p>
       ) : (
-        <div className="scroll">
+        <>
+          {catches && <Catches catches={catches} final={false} onShow={onShow} />}
           <table className="ledger">
             <thead>
               <tr>
@@ -90,74 +109,112 @@ export function Ledger({ runs }: { runs: Run[] }) {
               ))}
             </tbody>
           </table>
+        </>
+      )}
+      {open && (
+        <div ref={evidence} tabIndex={-1} className="evidence-of-run">
+          <h4>
+            {COLUMNS.find((c) => c.kind === open.kind)?.name}, attempt {open.attempt}
+          </h4>
+          <RunDetails run={open} />
         </div>
       )}
-      {open && <RunDetails run={open} />}
     </section>
   );
 }
 
-export function RunDetails({ run }: { run: Run }) {
+function RunDetails({ run }: { run: Run }) {
   if (run.error) return <pre className="output">{run.error}</pre>;
   if (!run.output) return <p className="quiet">Nothing recorded yet.</p>;
-  if (run.kind === "check" || run.kind === "prepare") {
+  if (run.kind === "check") {
     const { checks, flags } = run.output as CheckOutput;
     return (
       <div className="run-details">
-        {flags.length > 0 && (
-          <ul className="findings">
-            {flags.map((f) => (
-              <li key={`${f.rule}${f.file}${f.line}`}>
-                <strong className="severity flag">flagged</strong>
-                <div>
-                  <p>{f.message}</p>
-                  <code>
-                    {f.file}
-                    {f.line ? `:${f.line}` : ""}
-                  </code>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {checks.map((c) => (
-          <details key={c.name} open={!c.ok}>
-            <summary>
-              <span className={`status ${c.ok ? "pass" : "back"}`}>{c.name}</span>{" "}
-              <code>{c.command}</code> {c.timedOut ? "timed out" : `exit ${c.exitCode}`}
-            </summary>
-            <pre className="output">{c.output || "No output"}</pre>
-          </details>
-        ))}
+        <FlagList flags={flags} />
+        <CheckList checks={checks} />
       </div>
     );
   }
-  if (run.kind === "review") return <Findings review={run.output as ReviewOutput} />;
+  if (run.kind === "review") {
+    const { summary, findings } = run.output as ReviewOutput;
+    return (
+      <div className="run-details">
+        <p>{summary}</p>
+        <FindingList findings={findings} />
+      </div>
+    );
+  }
   return <p className="run-details">{(run.output as { text?: string }).text}</p>;
 }
 
-export function Findings({ review }: { review: ReviewOutput }) {
+/** Why a gate or the preparation stopped the task: only what failed, with its output. */
+export function StopEvidence({ run }: { run: Run | undefined }) {
+  if (!run?.output) return null;
+  if (run.kind === "check" || run.kind === "prepare") {
+    const failed = (run.output as CheckOutput).checks.filter((c) => !c.ok);
+    return failed.length > 0 ? <CheckList checks={failed} /> : null;
+  }
+  if (run.kind !== "review") return null;
+  const blocking = (run.output as ReviewOutput).findings.filter(isBlocking);
+  return blocking.length > 0 ? <FindingList findings={blocking} /> : null;
+}
+
+function CheckList({ checks }: { checks: CheckResult[] }) {
   return (
-    <div className="run-details">
-      <p>{review.summary}</p>
-      <ul className="findings">
-        {review.findings.map((f) => (
-          <li key={`${f.file}${f.line}${f.title}`}>
-            <strong className={`severity ${f.severity}`}>{f.severity}</strong>
-            <div>
-              <p>
-                <b>{f.title}</b>
-              </p>
-              <p>{f.detail}</p>
-              <code>
-                {f.file}:{f.line}
-              </code>
-              {!f.anchored && <small> This file is not in the diff, so double-check it.</small>}
-            </div>
-          </li>
-        ))}
-      </ul>
+    <div className="checks">
+      {checks.map((c) => (
+        <details key={c.name} open={!c.ok}>
+          <summary>
+            <span className={`status ${c.ok ? "pass" : "back"}`}>{c.name}</span>{" "}
+            <code>{c.command}</code> {c.timedOut ? "timed out" : `exit ${c.exitCode}`}
+          </summary>
+          <pre className="output">{c.output || "No output"}</pre>
+        </details>
+      ))}
     </div>
+  );
+}
+
+export function FlagList({ flags }: { flags: GuardFlag[] }) {
+  if (flags.length === 0) return null;
+  return (
+    <ul className="findings">
+      {flags.map((f) => (
+        <li key={`${f.rule}${f.file}${f.line}`}>
+          <strong className="severity flag">flagged</strong>
+          <div>
+            <p>{f.message}</p>
+            <code>
+              {f.file}
+              {f.line ? `:${f.line}` : ""}
+            </code>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function FindingList({ findings }: { findings: AnchoredFinding[] }) {
+  if (findings.length === 0) return null;
+  return (
+    <ul className="findings">
+      {findings.map((f) => (
+        <li key={`${f.file}${f.line}${f.title}`}>
+          <strong className={`severity ${f.severity}`}>{f.severity}</strong>
+          <div>
+            <p>
+              <b>{f.title}</b>
+            </p>
+            <p>{f.detail}</p>
+            <code>
+              {f.file}:{f.line}
+            </code>
+            {!f.anchored && <small> This file is not in the diff, so double-check it.</small>}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

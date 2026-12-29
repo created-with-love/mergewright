@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -11,7 +12,11 @@ const LOCKFILES = {
 } as const;
 
 /** Writes a config from the scripts the repository already has. */
-export function initConfig(repo: string): { path: string; checks: string[] } {
+export function initConfig(repo: string): {
+  path: string;
+  baseBranch: string;
+  checks: string[];
+} {
   const path = join(repo, CONFIG_FILE);
   if (existsSync(path)) throw new Error(`${CONFIG_FILE} already exists`);
   const manifest = join(repo, "package.json");
@@ -29,12 +34,22 @@ export function initConfig(repo: string): { path: string; checks: string[] } {
   }
   const lockfile = Object.entries(LOCKFILES).find(([file]) => existsSync(join(repo, file)));
   const [manager, install] = lockfile?.[1] ?? ["npm", "npm install"];
+  const baseBranch = currentBranch(repo) ?? "main";
   const config = {
-    baseBranch: "main",
+    baseBranch,
     setup: [install],
     checks: checks.map((name) => ({ name, command: `${manager} run ${name}` })),
     publish: "local",
   };
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
-  return { path, checks };
+  return { path, baseBranch, checks };
+}
+
+function currentBranch(repo: string): string | null {
+  try {
+    const args = ["symbolic-ref", "--short", "HEAD"];
+    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" }).trim();
+  } catch {
+    return null; // Not a repository, or no branch is checked out.
+  }
 }

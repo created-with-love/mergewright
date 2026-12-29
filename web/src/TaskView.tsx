@@ -1,15 +1,28 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { findCatches } from "../../src/core/catches.js";
+import { headerPath } from "../../src/core/guard.js";
 import { formatCost } from "../../src/core/limits.js";
 import type { Plan } from "../../src/core/types.js";
-import { STATUS_TEXT, tone } from "./App.js";
 import { api, type Details, useEvents, usePoll } from "./api.js";
-import { duration, Ledger } from "./Ledger.js";
+import { Done } from "./Done.js";
+import { duration, Ledger, StopEvidence } from "./Ledger.js";
+import { eventText, isFinal, STATUS_TEXT, tone } from "./status.js";
 
 export function TaskView({ id, onChange }: { id: string; onChange: () => void }) {
   const { data, error, refresh } = usePoll<Details>(`/tasks/${id}`, 1000);
   const [failure, setFailure] = useState<string>();
+  const [openId, setOpenId] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const evidence = useRef<HTMLDivElement>(null);
   if (!data) return error ? <p className="notice">{error}</p> : null;
   const { task, runs, usage } = data;
+  const catches = findCatches(runs);
+
+  const show = (runId: string) => {
+    flushSync(() => setOpenId(runId));
+    evidence.current?.focus();
+  };
 
   const act = async (action: string, feedback?: string) => {
     try {
@@ -20,19 +33,22 @@ export function TaskView({ id, onChange }: { id: string; onChange: () => void })
     }
     await refresh();
     onChange();
+    // The button that was pressed is gone. Without this a keyboard user starts at the top again.
+    heading.current?.focus();
   };
-  const active = task.status !== "done" && task.status !== "cancelled";
 
   return (
     <article className="task">
       <header className="task-header">
         <div>
-          <h2>{task.title}</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            {task.title}
+          </h2>
           <p className={`status ${tone(task.status)}`} aria-live="polite">
             {STATUS_TEXT[task.status]}
           </p>
         </div>
-        {active && (
+        {!isFinal(task.status) && (
           <button
             type="button"
             onClick={() => confirm("Stop this task and remove its worktree?") && act("cancel")}
@@ -80,6 +96,7 @@ export function TaskView({ id, onChange }: { id: string; onChange: () => void })
           onRevise={(text) => act("retry", text)}
         >
           <p className="reason">{task.reason}</p>
+          <StopEvidence run={runs.at(-1)} />
           <p className="quiet">
             A retry continues from the last checkpoint and grants one more allowance of attempts,
             time and cost.
@@ -92,20 +109,16 @@ export function TaskView({ id, onChange }: { id: string; onChange: () => void })
           </p>
         </Decision>
       )}
-      {task.status === "done" && (
-        <p className="done">
-          {task.prUrl ? (
-            <a href={task.prUrl}>Open the pull request</a>
-          ) : (
-            <>
-              The change is on branch <code>{task.branch}</code>.
-            </>
-          )}{" "}
-          Merging is up to you.
-        </p>
-      )}
+      {task.status === "done" && <Done details={data} catches={catches} onShow={show} />}
 
-      <Ledger runs={runs} />
+      <Ledger
+        runs={runs}
+        catches={task.status === "done" ? undefined : catches}
+        openId={openId}
+        onOpen={setOpenId}
+        onShow={show}
+        evidence={evidence}
+      />
       <Diff id={id} headSha={task.headSha} />
       {task.plan && task.status !== "awaiting_approval" && (
         <details className="block">
@@ -238,7 +251,7 @@ function Diff({ id, headSha }: { id: string; headSha: string | null }) {
         return (
           <details key={head} className="file" open={files.length <= 6}>
             <summary>
-              <code>{head.replace(/^diff --git a\/(.+) b\/\1$/, "$1")}</code>
+              <code>{headerPath(head) ?? head}</code>
             </summary>
             <pre className="diff">
               {body.map((line, i) => (
@@ -270,7 +283,7 @@ function Log({ id }: { id: string }) {
         {events.map((e) => (
           <li key={e.id} className={e.type}>
             <time>{new Date(e.createdAt).toLocaleTimeString()}</time>
-            <span>{e.message}</span>
+            <span>{eventText(e)}</span>
           </li>
         ))}
       </ol>

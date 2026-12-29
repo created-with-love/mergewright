@@ -7,6 +7,25 @@ export type FileDiff = {
   lines: DiffLine[];
 };
 
+/** The path in a `diff --git` line. Git quotes a path that contains quotes or control characters. */
+export function headerPath(line: string): string | undefined {
+  const plain = /^diff --git a\/(.+) b\/\1$/.exec(line);
+  if (plain) return plain[1];
+  const quoted = /^diff --git "a\/((?:[^"\\]|\\.)+)" "b\/\1"$/.exec(line);
+  return quoted?.[1]?.replace(/\\([0-7]{3}|.)/g, (_, code: string) =>
+    code.length === 3 ? String.fromCharCode(Number.parseInt(code, 8)) : (ESCAPES[code] ?? code),
+  );
+}
+const ESCAPES: Record<string, string> = {
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+};
+
 /** Parses `git diff --no-renames` output. Hunk headers bound the body, so content can't spoof it. */
 export function parseDiff(diff: string): FileDiff[] {
   const files: FileDiff[] = [];
@@ -33,9 +52,9 @@ export function parseDiff(diff: string): FileDiff[] {
       }
       continue;
     }
-    const header = /^diff --git a\/(.+) b\/\1$/.exec(raw);
-    if (header?.[1]) {
-      file = { path: header[1], status: "modified", lines: [] };
+    const path = headerPath(raw);
+    if (path) {
+      file = { path, status: "modified", lines: [] };
       files.push(file);
       continue;
     }
@@ -64,6 +83,8 @@ const TOOLING = [
   /^\.github\//,
   /^\.husky\//,
   /(^|\/)tsconfig[^/]*\.json$/,
+  /(^|\/)vite\.config\.[^/]+$/,
+  /(^|\/)\.npmrc$/,
   /(^|\/)(?:\.?eslint|biome|vitest|jest|playwright|\.prettier)[^/]*$/,
 ];
 const SECRET_FILE = /(^|\/)\.env(?!\.example$)(\.|$)|\.(pem|key|p12)$/;

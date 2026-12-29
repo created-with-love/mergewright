@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Agent, AgentRequest, AgentResult, AgentRole } from "../src/agents/agent.js";
@@ -16,6 +16,32 @@ export function write(root: string, files: Record<string, string>): void {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
+}
+
+/** Puts a `gh` on the PATH that knows one pull request after `pr create` was called. */
+export function fakeGh(): string {
+  const dir = tempDir();
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/sh
+echo "$@" >> "${dir}/calls"
+if [ "$2" = "list" ]; then cat "${dir}/url" 2>/dev/null; exit 0; fi
+cat > "${dir}/body"
+echo "https://github.com/o/r/pull/7" | tee "${dir}/url"
+`,
+  );
+  chmodSync(join(dir, "gh"), 0o755);
+  process.env.PATH = `${dir}:${process.env.PATH}`;
+  return dir;
+}
+
+/** Gives the repository an `origin` that already has the main branch. */
+export function addRemote(repo: string): string {
+  const remote = tempDir();
+  git(remote, "init", "-q", "--bare", "-b", "main");
+  git(repo, "remote", "add", "origin", remote);
+  git(repo, "push", "-q", "origin", "main");
+  return remote;
 }
 
 /** A repository whose only check passes while value.txt says "good". */
@@ -66,3 +92,7 @@ export class FakeAgent implements Agent {
 }
 
 export const edit = (files: Record<string, string>) => (r: AgentRequest) => write(r.cwd, files);
+
+export async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
+  while (!(await condition())) await new Promise((resolve) => setTimeout(resolve, 20));
+}

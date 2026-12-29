@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runChecks } from "../src/workspace/checks.js";
@@ -33,6 +33,39 @@ describe("exec", () => {
     });
     controller.abort(new Error("stop now"));
     await expect(running).rejects.toThrow("stop now");
+  });
+
+  // The child runs in its own session, so killing the process group does not reach it.
+  const daemon = `node -e 'require("node:child_process").spawn("sleep", ["9"], { detached: true, stdio: "inherit" }).unref()'`;
+
+  it("does not let a detached process that holds the output outlast the timeout", async () => {
+    const started = Date.now();
+    const [result] = await runChecks(tempDir(), check(`${daemon}; echo ready; sleep 30`, 1));
+    expect(result).toMatchObject({ ok: false, timedOut: true });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("keeps the output and exit code of a check that leaves a detached process", async () => {
+    const started = Date.now();
+    const [result] = await runChecks(tempDir(), check(`${daemon}; echo done; exit 3`));
+    expect(result).toMatchObject({ ok: false, exitCode: 3, timedOut: false, output: "done\n" });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("can be aborted while a detached process holds the output", async () => {
+    const controller = new AbortController();
+    let aborted = 0;
+    const running = exec("/bin/sh", ["-c", `${daemon}; echo ready; sleep 30`], {
+      cwd: tempDir(),
+      env: pickEnv(),
+      signal: controller.signal,
+      onLine: () => {
+        aborted = Date.now();
+        controller.abort(new Error("stop now"));
+      },
+    });
+    await expect(running).rejects.toThrow("stop now");
+    expect(Date.now() - aborted).toBeLessThan(5000);
   });
 
   it("does not pass secrets of the server to checks", async () => {
@@ -84,5 +117,37 @@ describe("Workspace", () => {
     const tree = await ws.createWorktree("task-2", "mergewright/y", baseSha);
     write(tree, { ".git": "gitdir: /tmp/evil\n", "value.txt": "new\n" });
     expect(await ws.commit(tree, "change")).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it("keeps ignored files on reset, but nothing in a new worktree", async () => {
+    const repo = createRepo({}, { ".gitignore": "cache/\n" });
+    const ws = new Workspace(repo, tempDir());
+    const { baseSha } = await ws.resolveBase();
+    const tree = await ws.createWorktree("task-3", "mergewright/z", baseSha);
+    write(tree, { "cache/tool": "from setup" });
+    await ws.reset(tree, baseSha);
+    expect(existsSync(join(tree, "cache/tool"))).toBe(true);
+
+    // A check that runs git would otherwise use a repository and a config the agent made.
+    rmSync(join(tree, ".git"));
+    git(tree, "init", "-q");
+    expect(await ws.createWorktree("task-3", "mergewright/z", baseSha)).toBe(tree);
+    expect(existsSync(join(tree, "cache"))).toBe(false);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(baseSha);
+  });
+
+  it("never runs git hooks", async () => {
+    const repo = createRepo();
+    const ran = join(tempDir(), "ran");
+    for (const hook of ["post-checkout", "pre-commit", "post-commit"]) {
+      write(repo, { [`.git/hooks/${hook}`]: `#!/bin/sh\necho ${hook} >> '${ran}'\n` });
+      chmodSync(join(repo, ".git/hooks", hook), 0o755);
+    }
+    const ws = new Workspace(repo, tempDir());
+    const { baseSha } = await ws.resolveBase();
+    const tree = await ws.createWorktree("task-4", "mergewright/h", baseSha);
+    write(tree, { "value.txt": "new\n" });
+    expect(await ws.commit(tree, "change")).not.toBeNull();
+    expect(existsSync(ran)).toBe(false);
   });
 });

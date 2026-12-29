@@ -23,11 +23,15 @@ task, so uncommitted edits and changes on the agent's branch have no effect.
 | --------------------- | --------- | ------------------------------------------------------------------------------------------------- |
 | `checks`              | required  | Commands that decide whether a change is ready. Exit code 0 passes                                |
 | `checks[].timeoutSec` | `600`     | A check that takes longer fails, and its process tree is killed                                   |
-| `setup`               | `[]`      | Runs in every new worktree, and again before the checks when a manifest or lockfile changed       |
+| `setup`               | `[]`      | Runs in every new worktree, and again before the checks of every attempt                          |
 | `baseBranch`          | `"main"`  | Where tasks start from and where pull requests go                                                 |
 | `protectedPaths`      | `[]`      | Path prefixes to flag when a task touches them. Tooling configs and `.github/` are always flagged |
 | `publish`             | `"local"` | `"local"` leaves a branch. `"github"` pushes it and opens a pull request with `gh`                |
 | `limits`              | see above | Per task. A human retry grants the same allowance once more                                       |
+
+The checks of every attempt run in a new worktree of the commit, after `setup` has run there. This
+keeps an agent from faking a pass through a file that is not in the commit. It costs one `setup` per attempt, and that time counts towards `maxActiveMinutes`. A package
+manager with a cache outside the worktree, such as pnpm, keeps it short.
 
 Commands run with `sh -c` in the worktree, with `CI=true` and only basic environment variables. If a
 check needs a variable, set it in the command or load it from a file.

@@ -13,7 +13,7 @@ around the things that go wrong when you trust the claim:
 
 | What goes wrong                                   | What Mergewright does                                                                  |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| "All tests pass", but they were never run         | Runs the checks itself. Only exit codes count                                          |
+| "All tests pass", but they were never run         | Runs the checks itself, in a clean tree. Only exit codes count                         |
 | The agent skips or weakens a test to get to green | Inspects every diff and puts such changes at the top of the report                     |
 | The agent edits the rules it is judged by         | Reads the checks from the base commit, not from the agent's branch                     |
 | The author reviews its own work                   | Uses a separate review run that sees the task and the diff, not the author's reasoning |
@@ -34,7 +34,8 @@ pnpm install
 pnpm demo
 ```
 
-Open http://127.0.0.1:4141 and approve the plan.
+Open http://127.0.0.1:4141 and approve the plan, or send it back with feedback first. The panel then shows
+what each gate caught, with the evidence.
 
 ## Use it on your repository
 
@@ -101,7 +102,8 @@ before you point Mergewright at a repository with tasks from people you don't tr
 
 Version 0.1, an early project. The pipeline, recovery and publishing are covered by tests that use
 real git repositories and real PostgreSQL. In those tests the Claude Code and GitHub command line
-tools are replaced by stand-ins.
+tools are replaced by stand-ins. Of the panel, only a few pure
+functions are tested: there are no browser tests yet.
 
 The first run with a real model (Claude Haiku 5.5, on the demo repository) took two attempts, 91
 seconds and $0.02. Attempt 1 passed every check. The reviewer sent it back because 4.35% off 3000

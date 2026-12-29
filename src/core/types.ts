@@ -26,6 +26,8 @@ export const PlanSchema = z.object({
   risks: z.array(z.string()).describe("Risks and open questions for the human approving this"),
 });
 export type Plan = z.infer<typeof PlanSchema>;
+/** `revised` is set when a human sent the previous plan back. */
+export type PlanOutput = Plan & { revised: boolean };
 
 export const SEVERITIES = ["blocker", "major", "minor", "nit"] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -44,7 +46,12 @@ export const ReviewSchema = z.object({
 export type Finding = z.infer<typeof FindingSchema>;
 /** `anchored` is false when the cited file is not part of the diff. */
 export type AnchoredFinding = Finding & { anchored: boolean };
-export type ReviewOutput = { summary: string; findings: AnchoredFinding[] };
+export type ReviewOutput = {
+  summary: string;
+  findings: AnchoredFinding[];
+  /** Set by a gate that asked a human instead of sending the work back once more. */
+  handedOver?: boolean;
+};
 
 export type CheckResult = {
   name: string;
@@ -57,12 +64,12 @@ export type CheckResult = {
   output: string;
 };
 export type GuardFlag = { rule: string; file: string; line?: number; message: string };
-export type CheckOutput = { checks: CheckResult[]; flags: GuardFlag[] };
+export type CheckOutput = { checks: CheckResult[]; flags: GuardFlag[]; handedOver?: boolean };
 
 export const RepoConfigSchema = z
   .object({
     baseBranch: z.string().default("main"),
-    /** Runs once in every new worktree, for example "pnpm install --frozen-lockfile". */
+    /** Runs in every new worktree and again before the checks of each attempt, for example "pnpm install --frozen-lockfile". */
     setup: z.array(z.string()).default([]),
     checks: z
       .array(

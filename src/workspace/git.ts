@@ -40,9 +40,13 @@ export class Workspace {
     return parsed.data;
   }
 
+  worktreePath(taskId: string): string {
+    return join(this.worktreeRoot, taskId);
+  }
+
   /** Safe to repeat: leftovers of an interrupted attempt are replaced. */
   async createWorktree(taskId: string, branch: string, sha: string): Promise<string> {
-    const path = join(this.worktreeRoot, taskId);
+    const path = this.worktreePath(taskId);
     await this.removeWorktree(path);
     await this.git(["worktree", "add", "--quiet", "-B", branch, path, sha]);
     return path;
@@ -53,7 +57,7 @@ export class Workspace {
     await this.git(["worktree", "prune"]);
   }
 
-  /** Drops everything after a checkpoint. Ignored files such as node_modules stay. */
+  /** Drops half-written edits. Ignored files stay, so this is not enough before the checks. */
   async reset(worktree: string, sha: string): Promise<void> {
     await this.inWorktree(worktree, ["reset", "--quiet", "--hard", sha]);
     await this.inWorktree(worktree, ["clean", "-fdq"]);
