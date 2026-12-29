@@ -103,6 +103,11 @@ Version 0.1, an early project. The pipeline, recovery and publishing are covered
 real git repositories and real PostgreSQL. In those tests the Claude Code and GitHub command line
 tools are replaced by stand-ins.
 
+The first run with a real model (Claude Haiku 5.5, on the demo repository) took two attempts, 91
+seconds and $0.02. Attempt 1 passed every check. The reviewer sent it back because 4.35% off 3000
+cents came out one cent wrong through floating-point error, and attempt 2 fixed it with a test.
+Opening a pull request from a live run has not been tried yet.
+
 Next steps, in order:
 
 1. **Sandboxed checks.** Run setup and checks in a container without network or credentials.

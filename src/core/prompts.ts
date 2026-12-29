@@ -19,7 +19,9 @@ ${revision}
 Plan the smallest change that fully solves the task and follows the patterns already in use.
 Name the behaviours that tests must prove, including the edge cases the task implies.
 The implementer can edit files but cannot run commands or install packages: if the task needs
-that, or is ambiguous, say so under risks. A human reads this plan before any code is written.`;
+that, or is ambiguous, say so under risks. The project's checks run automatically after every
+attempt, so neither running them nor the lack of a shell is a step or a risk.
+A human reads this plan before any code is written.`;
 }
 
 export function implementPrompt(task: TaskText, plan: Plan, feedback: string | null): string {
@@ -38,7 +40,8 @@ Rules:
 - Add or update tests that would fail without your change.
 - Never skip, delete or weaken a test, and never suppress a type or lint error, to get past a
   check. Such changes are detected and shown to the human.
-- You cannot run commands. The project's checks run after you finish.
+- You cannot run commands. The project's checks run automatically after you finish, and failures
+  come back to you. Don't ask anyone to run them.
 - Finish with a short summary of what you changed and anything you are unsure about.`;
 }
 
