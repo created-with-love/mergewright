@@ -69,7 +69,7 @@ export class DemoAgent implements Agent {
     await say("Read src/cart.js");
     if (request.role === "planner") {
       await say("Read test/cart.test.js");
-      return answer(plan);
+      return answer(revise(request.prompt));
     }
     if (request.role === "reviewer") {
       await say("Checking the diff against the task");
@@ -87,6 +87,21 @@ export class DemoAgent implements Agent {
     }
     return answer(undefined, `Wrote the ${next} version of cartTotal.`);
   }
+}
+
+/** Shows that feedback reaches the planner, without pretending that a script understood it. */
+function revise(prompt: string): Plan {
+  const feedback = /Address it:\n<feedback>\n([\s\S]*)\n<\/feedback>/.exec(prompt)?.[1];
+  if (!feedback) return plan;
+  const previous = /<previous_plan>\nRevision (\d+)/.exec(prompt)?.[1] ?? "1";
+  return {
+    ...plan,
+    summary: `Revision ${Number(previous) + 1}, a scripted answer to your feedback: "${feedback}". ${plan.summary}`,
+    risks: [
+      "This demo agent is scripted. A real one would work your feedback into the steps, this one writes the same code either way",
+      ...plan.risks,
+    ],
+  };
 }
 
 function nextVersion(source: string): keyof typeof VERSIONS {

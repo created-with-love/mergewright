@@ -34,7 +34,7 @@ pnpm install
 pnpm demo
 ```
 
-Open http://127.0.0.1:4141 and approve the plan.
+Open http://127.0.0.1:4141 and approve the plan, or send it back with feedback first.
 
 ## Use it on your repository
 

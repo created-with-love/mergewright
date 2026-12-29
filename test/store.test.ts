@@ -37,9 +37,9 @@ describe("Store", () => {
     expect(second?.id).toBe(first?.id);
     if (!first) throw new Error("unreachable");
     expect(await store.heartbeat(first, "crashed", 60_000)).toBe(false);
-    expect(await store.transition(first.id, "preparing", "planning", {}, "crashed")).toBe(
-      undefined,
-    );
+    expect(
+      await store.transition(first.id, "preparing", "planning", {}, { owner: "crashed" }),
+    ).toBe(undefined);
   });
 
   it("stops the heartbeat of a cancelled task and drops its result", async () => {
@@ -48,7 +48,9 @@ describe("Store", () => {
     if (!task) throw new Error("unreachable");
     await store.transition(task.id, "preparing", "cancelled");
     expect(await store.heartbeat(task, "w", 60_000)).toBe(false);
-    expect(await store.transition(task.id, "preparing", "planning", {}, "w")).toBeUndefined();
+    expect(
+      await store.transition(task.id, "preparing", "planning", {}, { owner: "w" }),
+    ).toBeUndefined();
     expect((await store.getTask(task.id))?.status).toBe("cancelled");
   });
 

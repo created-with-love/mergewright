@@ -12,7 +12,7 @@ export class Actions {
   }
 
   requestChanges(id: string, feedback: string): Promise<Task> {
-    return this.move(id, "awaiting_approval", "planning", { feedback });
+    return this.move(id, "awaiting_approval", "planning", { feedback }, feedback);
   }
 
   /** Resumes a handed-over task with one more allowance, and optionally with advice. */
@@ -27,12 +27,14 @@ export class Actions {
       .join("\n\n");
     // Advice is for the author, so it goes through another implementation round.
     const pastCode = ["checking", "reviewing", "publishing"].includes(task.resumeStatus);
-    return this.move(id, "needs_human", feedback && pastCode ? "implementing" : task.resumeStatus, {
+    const to = feedback && pastCode ? "implementing" : task.resumeStatus;
+    const patch = {
       reason: null,
       resumeStatus: null,
       feedback: combined || null,
       limits: task.limits && task.config && extendLimits(usage, task.limits, task.config.limits),
-    });
+    };
+    return this.move(id, "needs_human", to, patch, feedback);
   }
 
   async cancel(id: string): Promise<Task> {
@@ -48,8 +50,9 @@ export class Actions {
     from: TaskStatus,
     to: TaskStatus,
     patch: Partial<Task> = {},
+    said?: string,
   ): Promise<Task> {
-    const moved = await this.store.transition(id, from, to, patch);
+    const moved = await this.store.transition(id, from, to, patch, { said });
     if (moved) return moved;
     const { status } = await this.get(id);
     throw new ConflictError(`Expected the task to be ${from}, but it is ${status}`);

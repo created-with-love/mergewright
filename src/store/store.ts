@@ -82,14 +82,16 @@ export class Store {
 
   /**
    * Compare-and-set on the status, and on the lease when a worker calls it. Returns undefined
-   * when somebody else moved the task first, in which case nothing is written.
+   * when somebody else moved the task first, in which case nothing is written. `said` is what a
+   * human wrote along with a decision. It goes into the history, because the task only keeps it
+   * until it was answered.
    */
   async transition(
     id: string,
     from: TaskStatus,
     to: TaskStatus,
     patch: TaskPatch = {},
-    owner?: string,
+    { owner, said }: { owner?: string; said?: string } = {},
   ): Promise<Task | undefined> {
     if (!canTransition(from, to)) throw new Error(`Illegal transition ${from} -> ${to}`);
     return this.db.transaction(async (tx) => {
@@ -110,6 +112,7 @@ export class Store {
         )
         .returning();
       if (task) {
+        if (said) await tx.insert(events).values({ taskId: id, type: "feedback", message: said });
         const reason = patch.reason ? `: ${patch.reason}` : "";
         await tx.insert(events).values({ taskId: id, type: "status", message: `${to}${reason}` });
       }
