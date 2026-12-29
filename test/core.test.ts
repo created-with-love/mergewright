@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exceededLimit, extendLimits } from "../src/core/limits.js";
+import { exceededLimit, extendLimits, formatCost } from "../src/core/limits.js";
 import { canTransition } from "../src/core/machine.js";
 import { RepoConfigSchema, TASK_STATUSES } from "../src/core/types.js";
 
@@ -38,6 +38,16 @@ describe("limits", () => {
       maxCostUsd: 10.5,
       maxActiveMinutes: 62,
     });
+  });
+});
+
+describe("formatCost", () => {
+  it("never shows a real cost as zero", () => {
+    expect(formatCost(0)).toBe("$0.00");
+    expect(formatCost(0.004)).toBe("<$0.01");
+    expect(formatCost(0.0099)).toBe("<$0.01");
+    expect(formatCost(0.01)).toBe("$0.01");
+    expect(formatCost(1.239)).toBe("$1.24");
   });
 });
 
