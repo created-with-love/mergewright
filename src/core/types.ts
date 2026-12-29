@@ -62,7 +62,7 @@ export type CheckOutput = { checks: CheckResult[]; flags: GuardFlag[] };
 export const RepoConfigSchema = z
   .object({
     baseBranch: z.string().default("main"),
-    /** Runs once in every new worktree, for example "pnpm install --frozen-lockfile". */
+    /** Runs in every new worktree and again before the checks of each attempt, for example "pnpm install --frozen-lockfile". */
     setup: z.array(z.string()).default([]),
     checks: z
       .array(

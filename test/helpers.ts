@@ -66,3 +66,7 @@ export class FakeAgent implements Agent {
 }
 
 export const edit = (files: Record<string, string>) => (r: AgentRequest) => write(r.cwd, files);
+
+export async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
+  while (!(await condition())) await new Promise((resolve) => setTimeout(resolve, 20));
+}

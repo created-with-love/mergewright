@@ -29,8 +29,6 @@ export type Outcome = { to: TaskStatus; patch?: Partial<Task> };
 /** A reviewer that saw half a diff would approve code nobody read. */
 const MAX_DIFF_CHARS = 200_000;
 const MAX_STEP_MS = 30 * 60_000;
-const DEPENDENCY_FILE =
-  /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lock)$/;
 
 export class Pipeline {
   constructor(
@@ -68,9 +66,10 @@ export class Pipeline {
 
   private async prepare(task: Task, signal: AbortSignal): Promise<Outcome> {
     const workspace = this.workspace(task);
-    return this.record(task, "prepare", async () => {
+    return this.record(task, "prepare", signal, async () => {
       const { baseSha, config } = await workspace.resolveBase();
       const branch = branchName(task);
+      await this.store.setWorktree(task.id, workspace.worktreePath(task.id));
       const worktree = await workspace.createWorktree(task.id, branch, baseSha);
       const setup = await runSetup(worktree, config.setup, signal);
       const checks = setup ? [setup] : await runChecks(worktree, config.checks, signal);
@@ -139,12 +138,11 @@ export class Pipeline {
 
   private async check(task: Task, signal: AbortSignal): Promise<Outcome> {
     const config = required(task.config, "config");
-    const worktree = await this.checkout(task);
-    return this.record(task, "check", async () => {
+    return this.record(task, "check", signal, async () => {
+      const worktree = await this.cleanCheckout(task);
       const diff = await this.diff(task);
       const flags = inspectDiff(diff, config.protectedPaths);
-      const reinstall = parseDiff(diff).some((f) => DEPENDENCY_FILE.test(f.path));
-      const setup = reinstall ? await runSetup(worktree, config.setup, signal) : null;
+      const setup = await runSetup(worktree, config.setup, signal);
       const checks = setup ? [setup] : await runChecks(worktree, config.checks, signal);
       const output: CheckOutput = { checks, flags };
       if (checks.every((c) => c.ok)) {
@@ -200,7 +198,7 @@ export class Pipeline {
       attempts: task.attempt,
       costUsd: (await this.store.usage(task.id)).costUsd,
     });
-    return this.record(task, "publish", async () => {
+    return this.record(task, "publish", undefined, async () => {
       const prUrl =
         config.publish === "github"
           ? await workspace.openPullRequest({
@@ -242,8 +240,8 @@ export class Pipeline {
     const exceeded = exceededLimit({ ...usage, attempt: task.attempt }, limits);
     if (exceeded) return handOver(task.status, exceeded);
 
-    const cwd = await this.checkout(task);
-    return this.record(task, kind, async () => {
+    const cwd = await this.checkout(task, request.signal);
+    return this.record(task, kind, request.signal, async () => {
       let result: AgentResult<T>;
       try {
         result = await this.agent.run({
@@ -270,6 +268,7 @@ export class Pipeline {
   private async record(
     task: Task,
     kind: RunKind,
+    signal: AbortSignal | undefined,
     body: () => Promise<{ run: RunResult; outcome: Outcome }>,
   ): Promise<Outcome> {
     const attempt = kind === "implement" ? task.attempt + 1 : task.attempt;
@@ -281,7 +280,7 @@ export class Pipeline {
       return outcome;
     } catch (error) {
       await this.store.finishRun(runId, {
-        status: "failed",
+        status: signal?.aborted ? "interrupted" : "failed",
         durationMs: Date.now() - started,
         error: errorMessage(error),
       });
@@ -290,18 +289,28 @@ export class Pipeline {
   }
 
   /** The worktree at exactly the last checkpoint. Recreates it when somebody deleted it. */
-  private async checkout(task: Task): Promise<string> {
+  private async checkout(task: Task, signal: AbortSignal): Promise<string> {
+    const worktree = required(task.worktree, "worktree");
+    if (existsSync(worktree)) {
+      await this.workspace(task).reset(worktree, required(task.headSha, "headSha"));
+      return worktree;
+    }
+    const path = await this.cleanCheckout(task);
+    const failed = await runSetup(path, required(task.config, "config").setup, signal);
+    if (failed) throw new Error(`Setup failed: ${failed.command}`);
+    return path;
+  }
+
+  /** The last checkpoint and nothing else. Setup has to run before the worktree can be used. */
+  private async cleanCheckout(task: Task): Promise<string> {
     const workspace = this.workspace(task);
     const sha = required(task.headSha, "headSha");
     const worktree = required(task.worktree, "worktree");
-    if (existsSync(worktree)) {
-      await workspace.reset(worktree, sha);
-      return worktree;
+    if (!existsSync(worktree)) {
+      return workspace.createWorktree(task.id, required(task.branch, "branch"), sha);
     }
-    const path = await workspace.createWorktree(task.id, required(task.branch, "branch"), sha);
-    const failed = await runSetup(path, required(task.config, "config").setup);
-    if (failed) throw new Error(`Setup failed: ${failed.command}`);
-    return path;
+    await workspace.reset(worktree, sha, { ignored: true });
+    return worktree;
   }
 
   private diff(task: Task): Promise<string> {

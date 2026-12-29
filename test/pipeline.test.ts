@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AgentError } from "../src/agents/agent.js";
 import type { CheckOutput, ReviewOutput } from "../src/core/types.js";
@@ -18,12 +19,14 @@ import {
   major,
   plan,
   tempDir,
+  until,
   write,
 } from "./helpers.js";
 
 let conn: Connection;
 let store: Store;
 let actions: Actions;
+let worktrees: string;
 
 beforeAll(async () => {
   conn = await connect(process.env.TEST_DATABASE_URL);
@@ -36,7 +39,8 @@ beforeEach(async () => {
 afterAll(() => conn.close());
 
 async function setup(agent: FakeAgent, repo = createRepo(), leaseMs = 60_000) {
-  const workspace = new Workspace(repo, tempDir());
+  worktrees = tempDir();
+  const workspace = new Workspace(repo, worktrees);
   const pipeline = new Pipeline(store, agent, new Map([["app", workspace]]));
   const worker = new Worker(store, pipeline, { leaseMs });
   const { id } = await store.createTask({ repo: "app", title: "Change value", description: "d" });
@@ -147,6 +151,44 @@ describe("pipeline", () => {
     expect(flags).toMatchObject([{ rule: "protected-path", file: "mergewright.config.json" }]);
   });
 
+  it("runs setup and the checks in a clean tree, so an ignored file can't fake a pass", async () => {
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [
+        edit({ "value.txt": "bad\n", "tools/run.sh": "exit 0\n" }),
+        edit({ "value.txt": "good 2\n" }),
+      ],
+      reviewer: [() => approved],
+    });
+    const repo = createRepo(
+      {
+        setup: ["mkdir tools && echo 'grep good value.txt' > tools/run.sh"],
+        checks: [{ name: "value", command: "sh tools/run.sh" }],
+      },
+      { ".gitignore": "tools/\n" },
+    );
+    const { id, settle } = await setup(agent, repo);
+    await settle();
+    await actions.approve(id);
+    expect(await settle()).toMatchObject({ status: "done", attempt: 2 });
+    const checks = (await store.listRuns(id)).filter((r) => r.kind === "check");
+    expect(checks.map((r) => (r.output as CheckOutput).checks[0]?.ok)).toEqual([false, true]);
+  });
+
+  it("treats a failed setup as a failed check", async () => {
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [edit({ "broken.txt": "x" })],
+    });
+    const repo = createRepo({ setup: ["test ! -e broken.txt"], limits: { maxAttempts: 1 } });
+    const { id, settle } = await setup(agent, repo);
+    await settle();
+    await actions.approve(id);
+    expect((await settle()).reason).toBe("Checks still fail after attempt 1");
+    const { checks } = await output<CheckOutput>(id, "check");
+    expect(checks).toMatchObject([{ name: "setup", ok: false, exitCode: 1 }]);
+  });
+
   it("keeps a blocking finding outside the diff and marks it as unanchored", async () => {
     const agent = new FakeAgent({
       planner: [() => plan],
@@ -206,6 +248,44 @@ describe("pipeline", () => {
     const task = await settle();
     expect(task).toMatchObject({ status: "cancelled", worktree: null });
     expect(existsSync(worktree ?? "")).toBe(false);
+  });
+
+  it("leaves nothing behind when it is cancelled while preparing", async () => {
+    const started = join(tempDir(), "started");
+    const repo = createRepo({ setup: [`touch '${started}'; sleep 60`] });
+    const { id, worker, settle } = await setup(new FakeAgent({}), repo, 400);
+    const step = worker.tick();
+    await until(() => existsSync(started));
+    await actions.cancel(id);
+    await step;
+    const task = await settle();
+    expect(task).toMatchObject({ status: "cancelled", worktree: null });
+    expect(git(repo, "worktree", "list").split("\n")).toHaveLength(1);
+    expect(readdirSync(worktrees)).toEqual([]);
+    expect((await store.listRuns(id)).map((r) => r.status)).toEqual(["interrupted"]);
+  });
+
+  it("records a run that a shutdown stopped as interrupted and leaves the task claimable", async () => {
+    let planning = false;
+    const agent = new FakeAgent({
+      planner: [
+        ({ signal }) =>
+          new Promise((_, reject) => {
+            planning = true;
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
+      ],
+    });
+    const { id, worker, current } = await setup(agent);
+    worker.start();
+    await until(() => planning);
+    await worker.stop();
+    expect(await current()).toMatchObject({ status: "planning", leaseOwner: null });
+    const runs = await store.listRuns(id);
+    expect(runs.map((r) => `${r.kind} ${r.status}`)).toEqual([
+      "prepare succeeded",
+      "plan interrupted",
+    ]);
   });
 
   it("plans again with the human's feedback", async () => {

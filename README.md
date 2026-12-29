@@ -13,7 +13,7 @@ around the things that go wrong when you trust the claim:
 
 | What goes wrong                                   | What Mergewright does                                                                  |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| "All tests pass", but they were never run         | Runs the checks itself. Only exit codes count                                          |
+| "All tests pass", but they were never run         | Runs the checks itself, in a clean tree. Only exit codes count                         |
 | The agent skips or weakens a test to get to green | Inspects every diff and puts such changes at the top of the report                     |
 | The agent edits the rules it is judged by         | Reads the checks from the base commit, not from the agent's branch                     |
 | The author reviews its own work                   | Uses a separate review run that sees the task and the diff, not the author's reasoning |

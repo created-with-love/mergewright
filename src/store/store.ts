@@ -7,7 +7,7 @@ import { events, type Run, runs, type Task, type TaskEvent, tasks } from "./sche
 type TaskPatch = Partial<Omit<Task, "id" | "status" | "leaseOwner" | "leaseUntil" | "createdAt">>;
 export type RunResult = Partial<
   Pick<Run, "costUsd" | "inputTokens" | "outputTokens" | "durationMs" | "output" | "error">
-> & { status: "succeeded" | "failed" };
+> & { status: "succeeded" | "failed" | "interrupted" };
 export type TaskUsage = { costUsd: number; activeMs: number };
 
 export class Store {
@@ -66,6 +66,11 @@ export class Store {
       .where(and(eq(tasks.id, task.id), eq(tasks.leaseOwner, owner), eq(tasks.status, task.status)))
       .returning({ id: tasks.id });
     return rows.length === 1;
+  }
+
+  /** Saved before the directory exists, so that a cancelled or crashed preparation is cleaned up. */
+  async setWorktree(id: string, worktree: string): Promise<void> {
+    await this.db.update(tasks).set({ worktree }).where(eq(tasks.id, id));
   }
 
   async release(id: string, owner: string, patch: TaskPatch = {}): Promise<void> {

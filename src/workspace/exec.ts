@@ -19,6 +19,7 @@ export type ExecResult = {
 
 const TAIL = 20_000;
 const KILL_GRACE_MS = 3_000;
+const DRAIN_MS = 1_000;
 const live = new Set<ChildProcess>();
 process.on("exit", () => {
   for (const child of live) killGroup(child, "SIGKILL");
@@ -39,6 +40,7 @@ export function exec(file: string, args: string[], options: ExecOptions): Promis
     let output = "";
     let timedOut = false;
     let killTimer: NodeJS.Timeout | undefined;
+    let drainTimer: NodeJS.Timeout | undefined;
 
     const stop = () => {
       killGroup(child, "SIGTERM");
@@ -55,6 +57,7 @@ export function exec(file: string, args: string[], options: ExecOptions): Promis
       live.delete(child);
       clearTimeout(timer);
       clearTimeout(killTimer);
+      clearTimeout(drainTimer);
       options.signal?.removeEventListener("abort", stop);
     };
 
@@ -73,8 +76,19 @@ export function exec(file: string, args: string[], options: ExecOptions): Promis
       cleanup();
       reject(error);
     });
-    // Leftover children would keep the pipes open and "close" would never fire.
-    child.on("exit", () => killGroup(child, "SIGKILL"));
+    // "close" waits for everybody who holds the pipes. Leftover children are killed, but a daemon
+    // in its own session is out of reach, so after a moment its output is given up.
+    child.on("exit", () => {
+      clearTimeout(timer);
+      killGroup(child, "SIGKILL");
+      drainTimer = setTimeout(() => {
+        // One more turn of the event loop reads what a busy process has left in the pipes.
+        setImmediate(() => {
+          child.stdout.destroy();
+          child.stderr.destroy();
+        });
+      }, DRAIN_MS);
+    });
     child.on("close", (exitCode) => {
       cleanup();
       if (options.signal?.aborted) reject(options.signal.reason);

@@ -42,10 +42,16 @@ if the task still has the same status and owner, so one mechanism covers three c
   same step again.
 - **Shut down.** The worker stops its steps and releases the leases at once.
 
+A run that was stopped by any of these is stored as `interrupted`, not as `failed`.
+
 Running a step again is safe because every step starts from a checkpoint. A successful
 implementation is committed and its hash stored as `headSha`. Before each step the worktree is reset
 to that commit, which discards half-written edits. The reviewer, the checks and the push all use
 `headSha`, so what is published is exactly what was reviewed.
+
+Ignored files, such as `node_modules`, survive that reset, because agents read them. They don't
+survive the checks: before every check run the ignored files are removed too and `setup` runs again.
+An agent can write to an ignored file, and no diff would show it.
 
 Known limits:
 
@@ -53,10 +59,13 @@ Known limits:
   cancellation.
 - If the server is killed with SIGKILL, an agent process can outlive it for a moment. Its uncommitted
   edits are normally discarded by the next reset.
+- A command that starts a process in its own session, as some build daemons do, can't take that
+  process down with it. The command still ends on time, and its late output is dropped.
 
 ## The two gates
 
-**Checks** all run, even after a failure, so that one attempt can fix everything. Their output goes
+**Checks** run in a clean tree: the checkpoint commit, then `setup`, then the checks. A failed setup
+counts as a failed check. The checks all run, even after a failure, so that one attempt can fix everything. Their output goes
 back to the implementer. A base branch that is already failing stops the task before any agent
 runs.
 
