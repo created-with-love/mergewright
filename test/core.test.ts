@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exceededLimit, extendLimits, formatCost } from "../src/core/limits.js";
 import { canTransition } from "../src/core/machine.js";
+import { reviewPrompt } from "../src/core/prompts.js";
 import { RepoConfigSchema, TASK_STATUSES } from "../src/core/types.js";
 
 const limits = { maxAttempts: 3, maxCostUsd: 5, maxActiveMinutes: 60 };
@@ -62,4 +63,12 @@ describe("repository config", () => {
     const typo = { check: [], checks: [{ name: "t", command: "t" }] };
     expect(RepoConfigSchema.safeParse(typo).success).toBe(false);
   });
+});
+
+it("tells the reviewer that a wrong result goes back, however rare or small", () => {
+  const task = { title: "T", description: "D" };
+  const prompt = reviewPrompt({ task, diff: "", flags: [], checks: [] }).replace(/\s+/g, " ");
+  expect(prompt).toContain('"major" is a wrong result');
+  expect(prompt).toContain("A rare input or a small error is still major");
+  expect(prompt).toContain("Don't lower a severity because you could not run it");
 });
