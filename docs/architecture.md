@@ -14,7 +14,7 @@ flowchart TB
 
 | Directory                                 | Responsibility                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------- |
-| `src/core`                                | Rules without I/O: state machine, limits, diff guard, prompts, report            |
+| `src/core`                                | Rules without I/O: state machine, limits, diff guard, catches, prompts, report   |
 | `src/engine`                              | `Pipeline` runs one step, `Worker` leases tasks, `Actions` holds human decisions |
 | `src/store`                               | Tables, migrations and every query                                               |
 | `src/workspace`                           | Child processes, git and checks                                                  |
@@ -74,6 +74,12 @@ not the reviewer, turns them into a verdict: blockers and majors go back, the re
 the human. A finding about a file outside the diff is marked, but it still counts, because dropping a
 real blocker is worse than one unnecessary attempt. A diff over 200,000 characters goes to a human
 instead of being cut.
+
+A **catch** is a failed check or a blocking finding: something a gate stopped. The panel lists them on
+the task and adds them up in the gate record, together with a few first times. Both are computed from
+the stored runs in `src/core/catches.ts`, using the last finished run of each gate in an attempt.
+Baseline checks don't count. A finding can be wrong, so the panel says "caught" and never claims that
+a bug was prevented.
 
 The **diff guard** reports deleted or disabled tests, lost assertions, suppressed errors, and changes
 to tooling, manifests, protected paths and secret files. It works on patterns, so it can miss things

@@ -62,7 +62,7 @@ describe("API", () => {
     expect(created.statusCode).toBe(201);
     const { id } = created.json();
     const got = await get(`/api/tasks/${id}`);
-    expect(got.json()).toMatchObject({ task: { status: "preparing" }, runs: [] });
+    expect(got.json()).toMatchObject({ task: { status: "preparing" }, runs: [], repoPath: repo });
   });
 
   it("only accepts registered repositories", async () => {
@@ -138,6 +138,17 @@ describe("API", () => {
     const headSha = git(repo, "rev-parse", "HEAD");
     await store.transition(id, "preparing", "planning", { baseSha, headSha });
     expect((await get(`/api/tasks/${id}/diff`)).json().diff).toContain("+good again");
+  });
+
+  it("adds up what the gates caught across tasks", async () => {
+    const { id } = await store.createTask(body);
+    const before = (await get("/api/gate-record")).json();
+    const runId = await store.startRun(id, "check", 1);
+    const output = { checks: [{ name: "test", ok: false }], flags: [] };
+    await store.finishRun(runId, { status: "failed", output });
+    const after = (await get("/api/gate-record")).json();
+    expect(after.caught).toEqual({ ...before.caught, check: before.caught.check + 1 });
+    expect(after.marks.map((m: { kind: string }) => m.kind)).toContain("check");
   });
 
   it("streams events, continuing after the last one the client saw", async () => {

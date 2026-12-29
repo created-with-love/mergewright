@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { gateRecord } from "../core/catches.js";
 import { Actions, NotFoundError } from "../engine/actions.js";
 import type { Task } from "../store/schema.js";
 import type { Store } from "../store/store.js";
@@ -83,6 +84,8 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
     return tasks.map((t) => ({ ...t, usage: usage.get(t.id) ?? { costUsd: 0, activeMs: 0 } }));
   });
 
+  app.get("/api/gate-record", async () => gateRecord(await store.listGateRuns()));
+
   app.post("/api/tasks", async (request, reply) => {
     const input = NewTask.parse(request.body);
     if (!workspaces.has(input.repo)) {
@@ -95,7 +98,7 @@ export function createApp({ store, workspaces, agentName, demo }: AppOptions): F
   app.get("/api/tasks/:id", async ({ params }) => {
     const task = await load(params);
     const [runs, usage] = await Promise.all([store.listRuns(task.id), store.usage(task.id)]);
-    return { task, runs, usage };
+    return { task, runs, usage, repoPath: workspaces.get(task.repo)?.repoPath ?? null };
   });
 
   app.get("/api/tasks/:id/diff", async ({ params }) => {

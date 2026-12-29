@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { findCatches } from "../src/core/catches.js";
 import { DemoAgent } from "../src/demo/agent.js";
 import { createDemoRepo, DEMO_TASK } from "../src/demo/repo.js";
 import { Actions } from "../src/engine/actions.js";
@@ -38,6 +39,15 @@ async function expectThreeAttempts() {
     "review succeeded",
     "check succeeded",
     "review succeeded",
+  ]);
+  expect(findCatches(gates)).toEqual([
+    { runId: gates[0]?.id, gate: "check", attempt: 1, title: "test" },
+    {
+      runId: gates[2]?.id,
+      gate: "review",
+      attempt: 2,
+      title: "A discount above 100% makes the total negative",
+    },
   ]);
 }
 

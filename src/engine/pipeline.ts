@@ -144,17 +144,15 @@ export class Pipeline {
       const flags = inspectDiff(diff, config.protectedPaths);
       const setup = await runSetup(worktree, config.setup, signal);
       const checks = setup ? [setup] : await runChecks(worktree, config.checks, signal);
-      const output: CheckOutput = { checks, flags };
       if (checks.every((c) => c.ok)) {
         return {
-          run: { status: "succeeded", output },
+          run: { status: "succeeded", output: { checks, flags } satisfies CheckOutput },
           outcome: { to: "reviewing", patch: { feedback: null } },
         };
       }
-      return {
-        run: { status: "failed", output },
-        outcome: this.sendBack(task, checkFeedback(checks), "Checks still fail"),
-      };
+      const outcome = this.sendBack(task, checkFeedback(checks), "Checks still fail");
+      const output: CheckOutput = { checks, flags, handedOver: outcome.to === "needs_human" };
+      return { run: { status: "failed", output }, outcome };
     });
   }
 
@@ -177,11 +175,12 @@ export class Pipeline {
       async ({ data }) => {
         const findings = data.findings.map((f) => ({ ...f, anchored: changed.has(f.file) }));
         const blocking = findings.filter(isBlocking);
-        const output: ReviewOutput = { summary: data.summary, findings };
         const outcome: Outcome =
           blocking.length === 0
             ? { to: "publishing" }
             : this.sendBack(task, reviewFeedback(blocking), "Review findings remain");
+        const handedOver = outcome.to === "needs_human";
+        const output: ReviewOutput = { summary: data.summary, findings, handedOver };
         return { output, outcome };
       },
     );

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import type { GateRun } from "../core/catches.js";
 import { canTransition, WORKER_STATUSES } from "../core/machine.js";
 import type { RunKind, TaskStatus } from "../core/types.js";
 import type { Db } from "./db.js";
@@ -145,6 +146,21 @@ export class Store {
 
   listRuns(taskId: string): Promise<Run[]> {
     return this.db.select().from(runs).where(eq(runs.taskId, taskId)).orderBy(asc(runs.createdAt));
+  }
+
+  /** Finished runs of all tasks that the gate record is computed from. */
+  listGateRuns(): Promise<GateRun[]> {
+    const { id, taskId, kind, attempt, status, output } = runs;
+    return this.db
+      .select({ id, taskId, kind, attempt, status, output })
+      .from(runs)
+      .where(
+        and(
+          inArray(runs.kind, ["plan", "check", "review"]),
+          inArray(runs.status, ["succeeded", "failed"]),
+        ),
+      )
+      .orderBy(asc(runs.createdAt));
   }
 
   async usage(taskId: string): Promise<TaskUsage> {

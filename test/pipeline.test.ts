@@ -153,6 +153,8 @@ describe("pipeline", () => {
     await settle();
     await actions.approve(id);
     const stuck = await settle();
+    const checks = (await store.listRuns(id)).filter((r) => r.kind === "check");
+    expect(checks.map((r) => (r.output as CheckOutput).handedOver)).toEqual([false, true]);
     expect(stuck).toMatchObject({ status: "needs_human", attempt: 2 });
     expect(stuck.reason).toBe("Checks still fail after attempt 2");
 
@@ -242,7 +244,9 @@ describe("pipeline", () => {
     await settle();
     await actions.approve(id);
     expect((await settle()).reason).toBe("Review findings remain after attempt 1");
-    expect((await output<ReviewOutput>(id, "review")).findings[0]?.anchored).toBe(false);
+    const review = await output<ReviewOutput>(id, "review");
+    expect(review.findings[0]?.anchored).toBe(false);
+    expect(review.handedOver).toBe(true);
   });
 
   it("hands over when the agent changed nothing", async () => {

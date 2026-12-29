@@ -44,7 +44,12 @@ export const ReviewSchema = z.object({
 export type Finding = z.infer<typeof FindingSchema>;
 /** `anchored` is false when the cited file is not part of the diff. */
 export type AnchoredFinding = Finding & { anchored: boolean };
-export type ReviewOutput = { summary: string; findings: AnchoredFinding[] };
+export type ReviewOutput = {
+  summary: string;
+  findings: AnchoredFinding[];
+  /** Set by a gate that asked a human instead of sending the work back once more. */
+  handedOver?: boolean;
+};
 
 export type CheckResult = {
   name: string;
@@ -57,7 +62,7 @@ export type CheckResult = {
   output: string;
 };
 export type GuardFlag = { rule: string; file: string; line?: number; message: string };
-export type CheckOutput = { checks: CheckResult[]; flags: GuardFlag[] };
+export type CheckOutput = { checks: CheckResult[]; flags: GuardFlag[]; handedOver?: boolean };
 
 export const RepoConfigSchema = z
   .object({

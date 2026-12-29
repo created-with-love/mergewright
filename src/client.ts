@@ -1,7 +1,13 @@
 import type { Run, Task } from "./store/schema.js";
 import type { TaskUsage } from "./store/store.js";
 
-export type TaskDetails = { task: Task; runs: Run[]; usage: TaskUsage };
+export type TaskDetails = {
+  task: Task;
+  runs: Run[];
+  usage: TaskUsage;
+  /** Null when this server does not know the task's repository. */
+  repoPath: string | null;
+};
 
 /** HTTP client shared by the CLI and the MCP server. */
 export class Client {

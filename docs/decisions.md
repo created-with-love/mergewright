@@ -33,7 +33,13 @@ wrote and the checks run could call it. See [security.md](security.md).
 It doesn't get the author's plan or summary, because they would argue for the change. It does get
 read access to the code around the diff. Without it, it can't tell whether a caller breaks.
 
-### 7. The panel reads events from the database
+### 7. The gate record counts catches, nothing else
+
+It shows what the gates stopped, because that is what they are for. There are no points, streaks or
+approval times: those would reward approving quickly, weak checks and lenient reviews. No catches is
+shown as a plain fact, not as a perfect score.
+
+### 8. The panel reads events from the database
 
 Server-sent events are fed by polling the events table. It costs a small query every 400 ms per open
 task. In return it survives reconnects and shows work done by other processes.
