@@ -25,8 +25,10 @@ program
   .command("init")
   .description("write mergewright.config.json for the current repository")
   .action(() => {
-    const { path, checks } = initConfig(process.cwd());
-    console.log(`Wrote ${path}\nChecks: ${checks.join(", ")}\nReview it and commit it.`);
+    const { path, baseBranch, checks } = initConfig(process.cwd());
+    console.log(
+      `Wrote ${path}\nBase branch: ${baseBranch}\nChecks: ${checks.join(", ")}\nReview it and commit it.`,
+    );
   });
 
 program

@@ -44,6 +44,9 @@ describe("inspectDiff", () => {
     ]);
     expect(rules(diff("src/a.ts", [], ["// @ts-ignore"]))).toEqual(["check-suppressed"]);
     expect(rules(diff("mergewright.config.json", ["a"], ["b"]))).toEqual(["protected-path"]);
+    expect(rules(diff("web/vite.config.ts", ["a"], ["b"]))).toEqual(["protected-path"]);
+    expect(rules(diff("src/vite.config-reader.ts", ["a"], ["b"]))).toEqual([]);
+    expect(rules(diff(".npmrc", ["a"], ["b"]))).toEqual(["protected-path"]);
     expect(rules(diff("package.json", ["a"], ["b"]))).toEqual(["manifest-changed"]);
     expect(rules(diff(".env.local", [], ["KEY=1"], "new file mode 100644"))).toEqual([
       "secret-file",
@@ -54,6 +57,19 @@ describe("inspectDiff", () => {
 });
 
 describe("parseDiff", () => {
+  it("reads paths that git quotes", () => {
+    const quoted = 'test/a \\"b\\"\\tc.test.ts';
+    const d = `${diff("src/a.ts", ["a"], ["b"])}diff --git "a/${quoted}" "b/${quoted}"
+deleted file mode 100644
+--- "a/${quoted}"
++++ /dev/null
+@@ -1 +0,0 @@
+-expect(1).toBe(1);
+`;
+    expect(parseDiff(d).map((f) => f.path)).toEqual(["src/a.ts", 'test/a "b"\tc.test.ts']);
+    expect(rules(d)).toEqual(["test-deleted"]);
+  });
+
   it("is not fooled by content that looks like a diff header", () => {
     const d = diff("src/a.ts", ["-- a/x"], ["++ b/x", "diff --git a/y b/y"]);
     const files = parseDiff(d);
