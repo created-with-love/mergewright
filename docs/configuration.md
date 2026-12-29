@@ -29,9 +29,8 @@ task, so uncommitted edits and changes on the agent's branch have no effect.
 | `publish`             | `"local"` | `"local"` leaves a branch. `"github"` pushes it and opens a pull request with `gh`                |
 | `limits`              | see above | Per task. A human retry grants the same allowance once more                                       |
 
-Before the checks of every attempt, everything that is not in the commit is removed, ignored files
-included, and `setup` runs again. This keeps an agent from faking a pass through a file that git
-ignores. It costs one `setup` per attempt, and that time counts towards `maxActiveMinutes`. A package
+The checks of every attempt run in a new worktree of the commit, after `setup` has run there. This
+keeps an agent from faking a pass through a file that is not in the commit. It costs one `setup` per attempt, and that time counts towards `maxActiveMinutes`. A package
 manager with a cache outside the worktree, such as pnpm, keeps it short.
 
 Commands run with `sh -c` in the worktree, with `CI=true` and only basic environment variables. If a

@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { type RepoConfig, RepoConfigSchema } from "../core/types.js";
 import { exec, pickEnv } from "./exec.js";
@@ -57,18 +57,10 @@ export class Workspace {
     await this.git(["worktree", "prune"]);
   }
 
-  /**
-   * Drops everything after a checkpoint. Ignored files such as node_modules stay unless `ignored`
-   * is set: an agent can write to them, and neither the diff nor the reviewer would show it.
-   */
-  async reset(worktree: string, sha: string, { ignored = false } = {}): Promise<void> {
+  /** Drops half-written edits. Ignored files stay, so this is not enough before the checks. */
+  async reset(worktree: string, sha: string): Promise<void> {
     await this.inWorktree(worktree, ["reset", "--quiet", "--hard", sha]);
-    await this.inWorktree(worktree, ["clean", ignored ? "-ffdxq" : "-fdq"]);
-    if (!ignored) return;
-    // Git never cleans `.git`, but a check that calls git would follow whatever is there.
-    const link = join(worktree, ".git");
-    await rm(link, { recursive: true, force: true });
-    await writeFile(link, `gitdir: ${await this.gitDir(worktree)}\n`);
+    await this.inWorktree(worktree, ["clean", "-fdq"]);
   }
 
   /** Commits all changes and returns the new head, or null when there is nothing to commit. */
@@ -126,12 +118,11 @@ export class Workspace {
    * following it would load a git config, and with it commands, of the agent's choosing.
    */
   private async inWorktree(worktree: string, args: string[]): Promise<string> {
-    return this.git(args, { GIT_DIR: await this.gitDir(worktree), GIT_WORK_TREE: worktree });
-  }
-
-  private async gitDir(worktree: string): Promise<string> {
     const common = (await this.git(["rev-parse", "--git-common-dir"])).trim();
-    return join(resolve(this.repoPath, common), "worktrees", basename(worktree));
+    return this.git(args, {
+      GIT_DIR: join(resolve(this.repoPath, common), "worktrees", basename(worktree)),
+      GIT_WORK_TREE: worktree,
+    });
   }
 
   private gh(args: string[], input?: string): Promise<string> {

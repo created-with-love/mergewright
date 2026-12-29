@@ -13,6 +13,7 @@ import {
 import { renderReport } from "../core/report.js";
 import {
   type CheckOutput,
+  type PlanOutput,
   PlanSchema,
   type ReviewOutput,
   ReviewSchema,
@@ -106,7 +107,7 @@ export class Pipeline {
         signal,
       },
       async ({ data }) => ({
-        output: data,
+        output: { ...data, revised: Boolean(task.plan && task.feedback) } satisfies PlanOutput,
         outcome: { to: "awaiting_approval", patch: { plan: data, feedback: null } },
       }),
     );
@@ -139,7 +140,7 @@ export class Pipeline {
   private async check(task: Task, signal: AbortSignal): Promise<Outcome> {
     const config = required(task.config, "config");
     return this.record(task, "check", signal, async () => {
-      const worktree = await this.cleanCheckout(task);
+      const worktree = await this.freshWorktree(task);
       const diff = await this.diff(task);
       const flags = inspectDiff(diff, config.protectedPaths);
       const setup = await runSetup(worktree, config.setup, signal);
@@ -294,22 +295,20 @@ export class Pipeline {
       await this.workspace(task).reset(worktree, required(task.headSha, "headSha"));
       return worktree;
     }
-    const path = await this.cleanCheckout(task);
+    const path = await this.freshWorktree(task);
     const failed = await runSetup(path, required(task.config, "config").setup, signal);
     if (failed) throw new Error(`Setup failed: ${failed.command}\n${failed.output.slice(-800)}`);
     return path;
   }
 
-  /** The last checkpoint and nothing else. Setup has to run before the worktree can be used. */
-  private async cleanCheckout(task: Task): Promise<string> {
-    const workspace = this.workspace(task);
+  /**
+   * A new worktree of the last checkpoint. Cleaning the old one is not enough before the checks:
+   * ignored files, nested repositories and flags in the git index can all hide what an agent left.
+   * Setup has to run before the worktree can be used.
+   */
+  private freshWorktree(task: Task): Promise<string> {
     const sha = required(task.headSha, "headSha");
-    const worktree = required(task.worktree, "worktree");
-    if (!existsSync(worktree)) {
-      return workspace.createWorktree(task.id, required(task.branch, "branch"), sha);
-    }
-    await workspace.reset(worktree, sha, { ignored: true });
-    return worktree;
+    return this.workspace(task).createWorktree(task.id, required(task.branch, "branch"), sha);
   }
 
   private diff(task: Task): Promise<string> {

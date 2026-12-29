@@ -50,8 +50,9 @@ to that commit, which discards half-written edits. The reviewer, the checks and 
 `headSha`, so what is published is exactly what was reviewed.
 
 Ignored files, such as `node_modules`, survive that reset, because agents read them. They don't
-survive the checks: before every check run the ignored files are removed too and `setup` runs again.
-An agent can write to an ignored file, and no diff would show it.
+reach the checks: every check run gets a new worktree of the checkpoint and runs `setup` in it.
+Cleaning the old one would not be enough. Ignored files, nested repositories and flags in the git
+index can all hide something that no diff shows.
 
 Known limits:
 

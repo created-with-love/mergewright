@@ -1,5 +1,5 @@
 import { isBlocking } from "./machine.js";
-import type { CheckOutput, ReviewOutput, RunKind, RunStatus } from "./types.js";
+import type { CheckOutput, PlanOutput, ReviewOutput, RunKind, RunStatus } from "./types.js";
 
 export type Gate = "check" | "review";
 /** A failed check or a blocking finding. "Caught" says nothing about whether the finding is right. */
@@ -33,14 +33,9 @@ export function gateRecord(runs: readonly GateRun[]): GateRecord {
   const mark = (kind: MarkKind, taskId: string) => {
     if (!record.marks.some((m) => m.kind === kind)) record.marks.push({ kind, taskId });
   };
-  const planned = new Set<string>();
   const counted = new Set(verdicts(runs));
   for (const run of runs) {
-    if (run.kind === "plan" && run.status === "succeeded") {
-      // A finished plan is only made again when a human sent it back.
-      if (planned.has(run.taskId)) mark("plan", run.taskId);
-      planned.add(run.taskId);
-    }
+    if (run.kind === "plan" && (run.output as PlanOutput | null)?.revised) mark("plan", run.taskId);
     if (!counted.has(run)) continue;
     for (const { gate } of catchesIn(run)) {
       record.caught[gate]++;

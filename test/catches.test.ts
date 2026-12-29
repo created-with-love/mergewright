@@ -72,7 +72,8 @@ it("adds up all tasks and gives each mark once, to the first task that earned it
     run("plan", 0, {}, "succeeded", "a"),
     run("plan", 0, {}, "succeeded", "b"),
     run("check", 1, checks("test"), "failed", "b"),
-    run("plan", 0, {}, "succeeded", "a"),
+    run("plan", 0, { revised: true }, "succeeded", "a"),
+    run("plan", 0, { revised: true }, "succeeded", "b"),
     run("review", 1, findings("major"), "succeeded", "a"),
     run("check", 1, checks("test"), "failed", "a"),
     run("check", 2, { ...checks("lint"), handedOver: true }, "failed", "a"),
@@ -88,11 +89,12 @@ it("adds up all tasks and gives each mark once, to the first task that earned it
   });
 });
 
-it("does not take a failed or interrupted planning run for a plan that was sent back", () => {
+it("does not take a repeated planning run for a plan that was sent back", () => {
   const plans = [
     run("plan", 0, null, "failed"),
     run("plan", 0, null, "interrupted"),
-    run("plan", 0, {}),
+    run("plan", 0, { revised: false }),
+    run("plan", 0, { revised: false }),
   ];
   expect(gateRecord(plans).marks).toEqual([]);
 });

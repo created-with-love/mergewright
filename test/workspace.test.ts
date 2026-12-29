@@ -119,7 +119,7 @@ describe("Workspace", () => {
     expect(await ws.commit(tree, "change")).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it("resets ignored files and the .git file only when asked for a clean tree", async () => {
+  it("keeps ignored files on reset, but nothing in a new worktree", async () => {
     const repo = createRepo({}, { ".gitignore": "cache/\n" });
     const ws = new Workspace(repo, tempDir());
     const { baseSha } = await ws.resolveBase();
@@ -131,8 +131,7 @@ describe("Workspace", () => {
     // A check that runs git would otherwise use a repository and a config the agent made.
     rmSync(join(tree, ".git"));
     git(tree, "init", "-q");
-    git(tree, "init", "-q", "cache/nested");
-    await ws.reset(tree, baseSha, { ignored: true });
+    expect(await ws.createWorktree("task-3", "mergewright/z", baseSha)).toBe(tree);
     expect(existsSync(join(tree, "cache"))).toBe(false);
     expect(git(tree, "rev-parse", "HEAD")).toBe(baseSha);
   });

@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentError } from "../src/agents/agent.js";
+import { gateRecord } from "../src/core/catches.js";
 import type { CheckOutput, ReviewOutput } from "../src/core/types.js";
 import { Actions } from "../src/engine/actions.js";
 import { Pipeline } from "../src/engine/pipeline.js";
@@ -218,6 +219,69 @@ describe("pipeline", () => {
     expect(await settle()).toMatchObject({ status: "done", attempt: 2 });
     const checks = (await store.listRuns(id)).filter((r) => r.kind === "check");
     expect(checks.map((r) => (r.output as CheckOutput).checks[0]?.ok)).toEqual([false, true]);
+  });
+
+  it("does not let files hidden behind a submodule entry fake a pass", async () => {
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [
+        ({ cwd }) =>
+          write(cwd, {
+            "src.sh": ". helper/impl.sh\n",
+            "helper/.git": readFileSync(join(cwd, ".git"), "utf8"),
+            "helper/impl.sh": "echo good\n",
+          }),
+      ],
+    });
+    const repo = createRepo(
+      { checks: [{ name: "value", command: "sh src.sh | grep good" }], limits: { maxAttempts: 1 } },
+      { "src.sh": "echo good\n" },
+    );
+    const { id, settle } = await setup(agent, repo);
+    await settle();
+    await actions.approve(id);
+    expect((await settle()).reason).toBe("Checks still fail after attempt 1");
+  });
+
+  it("does not let one attempt hide a file from git for the next one", async () => {
+    const hide = "git update-index --skip-worktree value.txt; echo good > value.txt; exit 1\n";
+    const agent = new FakeAgent({
+      planner: [() => plan],
+      implementer: [edit({ "t.sh": hide, "value.txt": "bad\n" }), edit({ "t.sh": "exit 0\n" })],
+    });
+    const repo = createRepo(
+      {
+        checks: [{ name: "value", command: "sh t.sh && grep good value.txt" }],
+        limits: { maxAttempts: 2 },
+      },
+      { "t.sh": "exit 0\n" },
+    );
+    const { id, settle } = await setup(agent, repo);
+    await settle();
+    await actions.approve(id);
+    expect((await settle()).reason).toBe("Checks still fail after attempt 2");
+  });
+
+  it("remembers a plan that was sent back, but not one that was only made twice", async () => {
+    const agent = new FakeAgent({ planner: Array(5).fill(() => plan) });
+    const { id, settle, worker } = await setup(agent);
+    await worker.tick();
+    // The connection fails after the plan was stored and before the task moved.
+    const failing = vi.spyOn(store, "transition").mockRejectedValueOnce(new Error("lost"));
+    await expect(worker.tick()).rejects.toThrow("lost");
+    failing.mockRestore();
+    await conn.db.update(tasks).set({ leaseUntil: null });
+    expect((await settle()).status).toBe("awaiting_approval");
+    expect(agent.prompts).toHaveLength(2);
+    expect(gateRecord(await store.listGateRuns()).marks).toEqual([]);
+
+    await actions.requestChanges(id, "Smaller, please");
+    await settle();
+    const later = await store.createTask({ repo: "app", title: "Later", description: "d" });
+    await settle();
+    await actions.requestChanges(later.id, "This too");
+    await settle();
+    expect(gateRecord(await store.listGateRuns()).marks).toEqual([{ kind: "plan", taskId: id }]);
   });
 
   it("treats a failed setup as a failed check", async () => {

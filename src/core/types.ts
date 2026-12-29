@@ -26,6 +26,8 @@ export const PlanSchema = z.object({
   risks: z.array(z.string()).describe("Risks and open questions for the human approving this"),
 });
 export type Plan = z.infer<typeof PlanSchema>;
+/** `revised` is set when a human sent the previous plan back. */
+export type PlanOutput = Plan & { revised: boolean };
 
 export const SEVERITIES = ["blocker", "major", "minor", "nit"] as const;
 export type Severity = (typeof SEVERITIES)[number];

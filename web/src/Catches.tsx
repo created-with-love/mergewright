@@ -9,7 +9,7 @@ export function Catches({ catches, final, onShow }: Props) {
   }
   return (
     <div>
-      <p>{catches.length === 1 ? "1 problem" : `${catches.length} problems`} caught by the gates</p>
+      <p>{catches.length === 1 ? "1 catch" : `${catches.length} catches`} by the gates</p>
       <ul className="catches">
         {catches.map((c, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: one review can repeat a title
