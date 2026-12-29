@@ -6,6 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { Command } from "commander";
 import { ClaudeCodeAgent } from "../agents/claude-code.js";
 import { Client } from "../client.js";
+import { formatCost } from "../core/limits.js";
 import type { ReviewOutput } from "../core/types.js";
 import { DemoAgent } from "../demo/agent.js";
 import { createDemoRepo, DEMO_TASK } from "../demo/repo.js";
@@ -86,7 +87,7 @@ program
   .action(async () => {
     for (const t of await client().list()) {
       console.log(
-        `${t.id}  ${t.status.padEnd(17)}  $${t.usage.costUsd.toFixed(2).padStart(5)}  ${t.title}`,
+        `${t.id}  ${t.status.padEnd(17)}  ${formatCost(t.usage.costUsd).padStart(6)}  ${t.title}`,
       );
     }
   });
@@ -97,7 +98,7 @@ program
   .action(async (id) => {
     const { task, runs, usage } = await client().get(id);
     console.log(`${task.title}\n${task.status}${task.reason ? `: ${task.reason}` : ""}`);
-    console.log(`attempt ${task.attempt}, $${usage.costUsd.toFixed(2)}, branch ${task.branch}`);
+    console.log(`attempt ${task.attempt}, ${formatCost(usage.costUsd)}, branch ${task.branch}`);
     if (task.prUrl) console.log(task.prUrl);
     if (task.plan) console.log(`\nPlan: ${task.plan.summary}`);
     for (const run of runs) console.log(`  ${run.kind.padEnd(10)} ${run.status}`);

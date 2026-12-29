@@ -106,7 +106,9 @@ tools are replaced by stand-ins.
 The first run with a real model (Claude Haiku 5.5, on the demo repository) took two attempts, 91
 seconds and $0.02. Attempt 1 passed every check. The reviewer sent it back because 4.35% off 3000
 cents came out one cent wrong through floating-point error, and attempt 2 fixed it with a test.
-Opening a pull request from a live run has not been tried yet.
+The first live run on this repository opened
+[pull request #1](https://github.com/created-with-love/mergewright/pull/1), which updates the
+actions used by CI.
 
 Next steps, in order:
 

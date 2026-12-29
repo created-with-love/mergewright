@@ -1,3 +1,4 @@
+import { formatCost } from "./limits.js";
 import type { CheckOutput, Plan, ReviewOutput } from "./types.js";
 
 /** Pull request description: what the human needs in order to decide on the merge. */
@@ -28,7 +29,7 @@ export function renderReport(input: {
     `<details><summary>Original task</summary>\n\n${input.description}\n\n</details>`,
     `Written by a coding agent through Mergewright in ${input.attempts} attempt${
       input.attempts === 1 ? "" : "s"
-    }, agent cost $${input.costUsd.toFixed(2)}. A human has to review and merge.`,
+    }, agent cost ${formatCost(input.costUsd)}. A human has to review and merge.`,
   );
   return sections.join("\n\n");
 }

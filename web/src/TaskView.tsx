@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { formatCost } from "../../src/core/limits.js";
 import type { Plan } from "../../src/core/types.js";
 import { STATUS_TEXT, tone } from "./App.js";
 import { api, type Details, useEvents, usePoll } from "./api.js";
@@ -45,8 +46,8 @@ export function TaskView({ id, onChange }: { id: string; onChange: () => void })
         <Fact name="Repository">{task.repo}</Fact>
         {task.branch && <Fact name="Branch">{task.branch}</Fact>}
         <Fact name="Agent cost">
-          ${usage.costUsd.toFixed(2)}
-          {task.limits && ` of $${task.limits.maxCostUsd.toFixed(2)}`}
+          {formatCost(usage.costUsd)}
+          {task.limits && ` of ${formatCost(task.limits.maxCostUsd)}`}
         </Fact>
         <Fact name="Active time">{duration(usage.activeMs) || "0 s"}</Fact>
       </dl>
